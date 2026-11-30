@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#101114">
+  <title>Field Operations | WilliamsLarry Logistics</title>
+  <link rel="icon" href="/assets/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/staff/staff.css">
+  <script src="/staff/staff.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to deliveries</a>
+  <section id="access-state" class="access-state" role="status" aria-live="polite">
+    <a class="brand" href="/"><img src="/assets/logo-mark.png" width="42" height="42" alt=""><span>WILLIAMSLARRY<small>LOGISTICS · FIELD OPERATIONS</small></span></a>
+    <div class="access-card"><span class="eyebrow">SECURE FIELD PORTAL</span><h1 id="access-title">Checking your protected session</h1><p id="access-message">Connecting to your assigned delivery workspace…</p><a id="access-retry" class="button button-primary" href="/staff/" hidden>Reload to sign in</a></div>
+    <a class="support-link" href="https://wa.me/message/KFHJJLJXSYVVE1" target="_blank" rel="noopener noreferrer">Customer Care ↗</a>
+  </section>
+
+  <div class="app-shell" id="app" hidden>
+    <aside class="sidebar" aria-label="Field portal navigation">
+      <a class="brand" href="/staff/"><img src="/assets/logo-mark.png" width="42" height="42" alt=""><span>WILLIAMSLARRY<small>LOGISTICS · FIELD OPERATIONS</small></span></a>
+      <div class="worker-card"><span class="worker-mark" id="worker-mark">WL</span><span><strong id="worker-name">Field team</strong><small id="worker-role">Field Staff</small></span></div>
+      <nav class="app-nav" aria-label="Main">
+        <button type="button" class="nav-item is-active" data-view="overview" aria-current="page"><span aria-hidden="true">01</span> Overview</button>
+        <button type="button" class="nav-item" data-view="deliveries"><span aria-hidden="true">02</span> My deliveries <b id="delivery-nav-count" hidden></b></button>
+        <button type="button" class="nav-item" data-view="activity"><span aria-hidden="true">03</span> Recent activity</button>
+      </nav>
+      <div class="sidebar-footer"><a href="/track-shipment.html">Public tracking ↗</a><a href="/cdn-cgi/access/logout">Sign out ↗</a></div>
+    </aside>
+
+    <div class="app-main">
+      <header class="topbar">
+        <div><p class="eyebrow">WILLIAMSLARRY LOGISTICS</p><h1 id="page-title">Your day, in view.</h1></div>
+        <div class="top-actions"><span id="connection-state" class="connection-state"><i aria-hidden="true"></i><span>Online</span></span><button type="button" id="refresh" class="icon-button" aria-label="Refresh dashboard">↻</button></div>
+      </header>
+      <main id="main" class="main-content">
+        <div id="page-message" class="page-message" role="status" aria-live="polite" hidden></div>
+        <section id="overview-view" class="view" aria-labelledby="overview-title">
+          <div class="welcome-row"><div><span class="eyebrow">FIELD OPERATIONS</span><h2 id="overview-title">Good work starts with a clear route.</h2><p>Review your assignments, confirm new work and keep each delivery up to date.</p></div><a class="button button-outline" href="/track-shipment.html">Customer tracking ↗</a></div>
+          <div class="stats-grid" aria-label="Your delivery statistics">
+            <article class="stat-card"><span>Assigned shipments</span><strong id="stat-total">—</strong><small>Currently assigned to you</small></article>
+            <article class="stat-card stat-pending"><span>Pending acceptance</span><strong id="stat-pending">—</strong><small>Confirm before updating</small></article>
+            <article class="stat-card"><span>Active deliveries</span><strong id="stat-active">—</strong><small>In progress or delayed</small></article>
+            <article class="stat-card"><span>Delivered</span><strong id="stat-completed">—</strong><small>Completed shipments</small></article>
+            <article class="stat-card stat-issues"><span>Open reported issues</span><strong id="stat-issues">—</strong><small>On your current assignments</small></article>
+          </div>
+          <section class="content-panel"><div class="section-heading"><div><span class="eyebrow">NEXT UP</span><h2>Assigned deliveries</h2></div><button class="text-button" type="button" data-view="deliveries">View all ↗</button></div><div id="overview-deliveries" class="delivery-list"><p class="loading-state">Loading your assignments…</p></div></section>
+          <section class="content-panel"><div class="section-heading"><div><span class="eyebrow">LIVE FROM YOUR ASSIGNMENTS</span><h2>Recent activity</h2></div><button class="text-button" type="button" data-view="activity">View activity ↗</button></div><div id="overview-activity" class="activity-list"><p class="loading-state">Loading recent activity…</p></div></section>
+        </section>
+
+        <section id="deliveries-view" class="view" aria-labelledby="deliveries-title" hidden>
+          <div class="view-heading"><div><span class="eyebrow">CURRENT ASSIGNMENTS</span><h2 id="deliveries-title">My deliveries</h2><p>Only shipments currently assigned to your account appear here.</p></div></div>
+          <form id="delivery-filters" class="filter-bar"><label>Find a delivery<input name="q" maxlength="100" placeholder="Tracking number or destination" autocomplete="off"></label><label>Status<select name="status"><option value="">All statuses</option><option>Registered</option><option>Picked up</option><option>In transit</option><option>Arrived at destination</option><option>Out for delivery</option><option>Delivered</option><option>Delayed</option><option>Cancelled</option><option>Returned</option></select></label><button class="button button-primary" type="submit">Apply filters</button></form>
+          <div id="delivery-list" class="delivery-list"><p class="loading-state">Loading your assignments…</p></div>
+          <div id="delivery-pagination" class="pagination" hidden><span id="delivery-page-label"></span><button type="button" class="button button-outline" id="delivery-prev">Previous</button><button type="button" class="button button-outline" id="delivery-next">Next</button></div>
+        </section>
+
+        <section id="activity-view" class="view" aria-labelledby="activity-title" hidden>
+          <div class="view-heading"><div><span class="eyebrow">CURRENT ASSIGNMENTS</span><h2 id="activity-title">Recent activity</h2><p>Customer-safe updates and issue reports for shipments assigned to you.</p></div></div>
+          <div id="activity-list" class="content-panel activity-list"><p class="loading-state">Loading recent activity…</p></div>
+        </section>
+
+        <section id="delivery-detail" class="detail-view" aria-labelledby="detail-title" hidden>
+          <button id="detail-back" type="button" class="text-button back-button">← Back to deliveries</button>
+          <div id="detail-content"><p class="loading-state">Loading delivery details…</p></div>
+        </section>
+      </main>
+      <footer class="mobile-footer"><a href="/cdn-cgi/access/logout">Sign out</a><span>Protected with Cloudflare Access</span><a href="https://wa.me/message/KFHJJLJXSYVVE1" target="_blank" rel="noopener noreferrer">Customer Care</a></footer>
+    </div>
+    <nav class="mobile-nav" aria-label="Mobile navigation">
+      <button type="button" class="is-active" data-view="overview" aria-current="page"><span aria-hidden="true">⌂</span>Overview</button>
+      <button type="button" data-view="deliveries"><span aria-hidden="true">▣</span>Deliveries</button>
+      <button type="button" data-view="activity"><span aria-hidden="true">↻</span>Activity</button>
+    </nav>
+  </div>
+</body>
+</html>

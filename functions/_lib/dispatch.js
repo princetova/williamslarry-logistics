@@ -169,13 +169,48 @@ export async function listAssignedDeliveries(db, searchParams, staff) {
 }
 
 export async function getStaffDashboardStats(db, staff) {
-  const [stats, pending] = await Promise.all([
+  const [stats, pending, issues, activity] = await Promise.all([
     getDashboardStats(db, {kind: 'assigned', staffId: staff.id}),
     db.prepare(`SELECT COUNT(*) AS count FROM shipments
       WHERE assigned_staff_id = ? AND assignment_acknowledged_at IS NULL`)
       .bind(staff.id).first(),
+    db.prepare(`SELECT COUNT(*) AS count FROM shipment_delivery_issues AS issues
+      JOIN shipments ON shipments.id = issues.shipment_id
+      LEFT JOIN shipment_delivery_issue_resolutions AS resolutions ON resolutions.issue_id = issues.id
+      WHERE shipments.assigned_staff_id = ? AND resolutions.id IS NULL`)
+      .bind(staff.id).first(),
+    db.prepare(`SELECT activity_type, tracking_number, status, location, note, occurred_at
+      FROM (
+        SELECT 'status' AS activity_type, shipments.tracking_number, history.status,
+          history.public_location AS location, history.public_note AS note, history.occurred_at,
+          history.created_at
+        FROM shipment_status_history AS history
+        JOIN shipments ON shipments.id = history.shipment_id
+        WHERE shipments.assigned_staff_id = ?
+        UNION ALL
+        SELECT 'issue' AS activity_type, shipments.tracking_number, issues.issue_type AS status,
+          issues.public_location AS location, issues.public_note AS note, issues.occurred_at,
+          issues.created_at
+        FROM shipment_delivery_issues AS issues
+        JOIN shipments ON shipments.id = issues.shipment_id
+        WHERE shipments.assigned_staff_id = ?
+      ) AS recent
+      ORDER BY occurred_at DESC, created_at DESC LIMIT 8`)
+      .bind(staff.id, staff.id).all(),
   ]);
-  return {...stats, awaitingAcknowledgement: Number(pending?.count || 0)};
+  return {
+    ...stats,
+    awaitingAcknowledgement: Number(pending?.count || 0),
+    reportedDeliveryIssues: Number(issues?.count || 0),
+    recentActivity: (activity.results || []).map(row => ({
+      type: row.activity_type,
+      trackingNumber: row.tracking_number,
+      status: row.status,
+      location: row.location || null,
+      note: row.note || null,
+      occurredAt: row.occurred_at,
+    })),
+  };
 }
 
 export async function acknowledgeAssignment(db, trackingNumber, input, staff, options = {}) {

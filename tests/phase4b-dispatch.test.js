@@ -9,6 +9,7 @@ import {
 } from '../functions/_lib/dispatch.js';
 import {assignShipment} from '../functions/_lib/staff.js';
 import {createShipment, getPublicTracking} from '../functions/_lib/shipments.js';
+import {resolveDeliveryIssue} from '../functions/_lib/admin-portal.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = [
@@ -214,4 +215,43 @@ test('staff lists and statistics contain only current assignments', async t => {
   const stats = await getStaffDashboardStats(db, first);
   assert.equal(stats.total, 1);
   assert.equal(stats.awaitingAcknowledgement, 1);
+});
+
+test('staff dashboard activity and unresolved issue counts stay private and assignment scoped', async t => {
+  const db = database();
+  t.after(() => db.close());
+  const owner = seed(db, 'owner-1', 'Owner');
+  const first = seed(db, 'field-1', 'Field Staff');
+  const second = seed(db, 'field-2', 'Field Staff');
+  const shipment = await createShipment(db, shipmentInput, owner);
+  const assigned = await assignShipment(db, shipment.trackingNumber, {staffId: first.id, expectedVersion: 1}, owner);
+  await acknowledgeAssignment(db, shipment.trackingNumber, {expectedVersion: assigned.version}, first);
+  const pickedUp = await updateAssignedDeliveryStatus(db, shipment.trackingNumber, {
+    status: 'Picked up', expectedVersion: assigned.version + 1,
+    publicLocation: 'Owerri, Imo State', publicNote: 'Collected for delivery.',
+  }, first);
+  const issue = await reportDeliveryIssue(db, shipment.trackingNumber, {
+    type: 'Delivery issue', expectedVersion: pickedUp.version,
+    operationalNote: 'Synthetic operational issue details.',
+  }, first);
+
+  const stats = await getStaffDashboardStats(db, first);
+  assert.equal(stats.reportedDeliveryIssues, 1);
+  assert.ok(stats.recentActivity.some(item => item.type === 'issue' && item.trackingNumber === shipment.trackingNumber));
+  assert.ok(stats.recentActivity.some(item => item.type === 'status' && item.status === 'Picked up'));
+  const serialized = JSON.stringify(stats);
+  for (const privateValue of [shipmentInput.senderPhone, shipmentInput.receiverPhone,
+    shipmentInput.originAddress, shipmentInput.destinationAddress, shipmentInput.internalNotes,
+    shipmentInput.itemDescription, 'Synthetic operational issue details.']) {
+    assert.equal(serialized.includes(privateValue), false);
+  }
+
+  await resolveDeliveryIssue(db, issue.issues[0].id, {resolutionNote: 'Synthetic resolution.'}, owner);
+  assert.equal((await getStaffDashboardStats(db, first)).reportedDeliveryIssues, 0);
+  const reassigned = await assignShipment(db, shipment.trackingNumber, {staffId: second.id, expectedVersion: issue.version}, owner);
+  const formerWorkerStats = await getStaffDashboardStats(db, first);
+  assert.equal(formerWorkerStats.total, 0);
+  assert.equal(formerWorkerStats.reportedDeliveryIssues, 0);
+  assert.deepEqual(formerWorkerStats.recentActivity, []);
+  assert.equal(reassigned.assignedStaff.id, second.id);
 });

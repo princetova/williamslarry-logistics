@@ -13,6 +13,57 @@
   const menuButton = $('#menu-toggle');
   const dialog = $('#quote-dialog');
   const quoteForm = $('#quote-form');
+  const portalSelector = document.createElement('div');
+  portalSelector.className = 'portal-selector';
+  const portalToggle = document.createElement('button');
+  portalToggle.type = 'button';
+  portalToggle.className = 'nav-link portal-toggle';
+  portalToggle.textContent = 'LOGIN';
+  portalToggle.setAttribute('aria-label', 'Login, choose a portal');
+  portalToggle.setAttribute('aria-expanded', 'false');
+  portalToggle.setAttribute('aria-controls', 'portal-options');
+  const portalChevron = document.createElement('span');
+  portalChevron.className = 'portal-chevron';
+  portalChevron.setAttribute('aria-hidden', 'true');
+  portalChevron.textContent = '⌄';
+  portalToggle.append(portalChevron);
+  const portalPanel = document.createElement('div');
+  portalPanel.className = 'portal-popover';
+  portalPanel.id = 'portal-options';
+  portalPanel.hidden = true;
+  portalPanel.setAttribute('aria-label', 'Choose a protected workspace');
+  const portalLabel = document.createElement('span');
+  portalLabel.className = 'portal-panel-label';
+  portalLabel.textContent = 'PROTECTED WORKSPACES';
+  portalPanel.append(portalLabel);
+  const portalEntries = [
+    {href: '/admin/', title: 'Admin Portal', description: 'Management and administration'},
+    {href: '/staff/', title: 'Staff Portal', description: 'Delivery workers and field operations'}
+  ];
+  for (const entry of portalEntries) {
+    const link = document.createElement('a');
+    link.className = 'portal-option';
+    link.href = entry.href;
+    const title = document.createElement('strong');
+    title.textContent = entry.title;
+    const description = document.createElement('span');
+    description.textContent = entry.description;
+    link.append(title, description);
+    portalPanel.append(link);
+  }
+  portalSelector.append(portalToggle, portalPanel);
+  menu.insertBefore(portalSelector, $('.nav-mobile-cta', menu));
+
+  function closePortal(restoreFocus = false) {
+    if (portalPanel.hidden) return;
+    portalPanel.hidden = true;
+    portalToggle.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) portalToggle.focus();
+  }
+  function openPortal() {
+    portalPanel.hidden = false;
+    portalToggle.setAttribute('aria-expanded', 'true');
+  }
 
   const year = $('#year');
   if (year) year.textContent = String(new Date().getFullYear());
@@ -23,6 +74,7 @@
     dateInput.min = localToday;
   }
   function closeMenu() {
+    closePortal();
     menu.classList.remove('open');
     menuButton.setAttribute('aria-expanded', 'false');
     menuButton.setAttribute('aria-label', 'Open navigation');
@@ -32,12 +84,35 @@
     menuButton.setAttribute('aria-expanded', String(open));
     menuButton.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
   });
-  $$('.main-nav a').forEach(link => link.addEventListener('click', closeMenu));
+  menu.addEventListener('click', event => {
+    if (event.target.closest('a')) closeMenu();
+  });
+  portalToggle.addEventListener('click', () => {
+    if (portalPanel.hidden) openPortal();
+    else closePortal();
+  });
+  portalToggle.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (portalPanel.hidden) openPortal();
+      $('.portal-option', portalPanel).focus();
+    }
+  });
+  portalPanel.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePortal(true);
+    }
+  });
   document.addEventListener('click', event => {
     if (menu.classList.contains('open') && !event.target.closest('.site-header')) closeMenu();
+    if (!portalSelector.contains(event.target)) closePortal();
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') closeMenu();
+    if (event.key === 'Escape') {
+      if (!portalPanel.hidden) closePortal(true);
+      closeMenu();
+    }
   });
 
   function openQuote() {
@@ -177,18 +252,6 @@
     });
     const copyContact = $('#copy-contact');
     copyContact.addEventListener('click', () => copyText($('#contact-text').textContent, copyContact, 'COPY MESSAGE'));
-  }
-
-  const trackingForm = $('#tracking-form');
-  if (trackingForm) {
-    trackingForm.addEventListener('submit', event => {
-      event.preventDefault();
-      if (!trackingForm.reportValidity()) return;
-      const target = $('#tracking-result');
-      target.hidden = false;
-      // Intentionally no simulated or invented shipment status.
-      target.textContent = 'Live tracking is not available in this prototype. This reference has not been checked against any shipment database. The tracking service will be enabled once WilliamsLarry connects its verified operational records.';
-    });
   }
 
   const reveals = $$('.reveal');
