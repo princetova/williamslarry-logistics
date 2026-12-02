@@ -5,7 +5,9 @@
     "/admin",
     "/admin/*",
     "/staff",
-    "/staff/*"
+    "/staff/*",
+    "/customer",
+    "/customer/*"
   ],
   "exclude": []
 }

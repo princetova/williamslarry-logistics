@@ -7,8 +7,8 @@
 
 const MAX_BODY_BYTES = 16_000;
 const FIELD_LIMITS = Object.freeze({
-  sender: 90, sender_phone: 24, pickup: 200, receiver: 90,
-  receiver_phone: 24, destination: 200, items: 700,
+  sender: 90, sender_email: 254, sender_phone: 24, pickup: 200, receiver: 90,
+  receiver_email: 254, receiver_phone: 24, destination: 200, items: 700,
   service: 80, notes: 500, source: 20,
 });
 const VALID_SERVICES = new Set([
@@ -62,11 +62,21 @@ function cleanFields(data) {
       throw new Error('Enter a valid sender and receiver phone number.');
     }
   }
+  for (const name of ['sender_email', 'receiver_email']) {
+    if (fields[name] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields[name])) throw new Error('Enter a valid email address.');
+  }
   if (!VALID_SERVICES.has(fields.service) || !['quote','contact'].includes(fields.source)) {
     throw new Error('Please choose a valid service and try again.');
   }
   return fields;
 }
+
+// Shared with the authenticated customer request API so invalid data is
+// rejected before a request row is created or the email provider is called.
+export function validateEnquiryPayload(data) {
+  return cleanFields(data);
+}
+
 function summarize(value, limit) {
   const compact = (value || '').replace(/\s+/g, ' ').trim();
   return [...compact].length > limit ? [...compact].slice(0, limit - 3).join('') + '...' : compact;
@@ -75,8 +85,8 @@ function emailBody(fields, ref) {
   return [
     'New WilliamsLarry Logistics website enquiry', `Reference: ${ref}`,
     `Received (UTC): ${new Date().toISOString()}`, `Form: ${fields.source}`, '',
-    'SENDER', `Name: ${fields.sender}`, `Phone: ${fields.sender_phone}`, `Pickup: ${fields.pickup}`, '',
-    'RECEIVER', `Name: ${fields.receiver}`, `Phone: ${fields.receiver_phone}`,
+    'SENDER', `Name: ${fields.sender}`, `Phone: ${fields.sender_phone}`, ...(fields.sender_email ? [`Email: ${fields.sender_email}`] : []), `Pickup: ${fields.pickup}`, '',
+    'RECEIVER', `Name: ${fields.receiver}`, `Phone: ${fields.receiver_phone}`, ...(fields.receiver_email ? [`Email: ${fields.receiver_email}`] : []),
     `Drop-off: ${fields.destination}`, '',
     `SERVICE: ${fields.service || 'Not selected'}`, '',
     'ITEM(S)', fields.items, '', 'NOTES', fields.notes || 'None', '',

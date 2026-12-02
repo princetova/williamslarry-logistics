@@ -13,7 +13,7 @@
     Delayed: ['In transit', 'Arrived at destination', 'Out for delivery', 'Cancelled', 'Returned'],
     Cancelled: [], Returned: []
   };
-  const viewLabels = {overview:'Overview', shipments:'Shipments', create:'New shipment', dispatch:'Dispatch centre', issues:'Delivery issues', staff:'Staff management', audit:'Activity logs', detail:'Shipment details', 'issue-detail':'Issue report'};
+  const viewLabels = {overview:'Overview', shipments:'Shipments', create:'New shipment', dispatch:'Dispatch centre', issues:'Delivery issues', 'customer-requests':'Customer requests', staff:'Staff management', audit:'Activity logs', detail:'Shipment details', 'issue-detail':'Issue report'};
   const refPattern = /^WLL-[0-9A-HJKMNP-TV-Z]{16}$/;
   const st = {
     view: 'overview', run: 0, user: null, mutating: false, locked: false,
@@ -23,7 +23,8 @@
     workers: {page:1, limit:8, total:0, filters:{}},
     issues: {page:1, limit:12, total:0, filters:{state:'open'}},
     staff: {page:1, limit:10, total:0, filters:{}},
-    audit: {page:1, limit:25, total:0, filters:{}}
+    audit: {page:1, limit:25, total:0, filters:{}},
+    customerRequests: {page:1, limit:20, total:0, status:'Submitted'}
   };
   const owner = () => st.user?.role === 'Owner';
   const node = (tag, cls='', value) => {const n = document.createElement(tag); if (cls) n.className = cls; if (value !== undefined && value !== null) n.textContent = String(value); return n;};
@@ -102,7 +103,7 @@
     document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!==to);
     document.querySelectorAll('[data-view].side-link').forEach(x=>{const active=x.dataset.view===(to==='detail'?'shipments':to==='issue-detail'?'issues':to);x.classList.toggle('active',active);if(active)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');});
     $('crumb').textContent=viewLabels[to];if(!keepNotice)message('');closeMobile();window.scrollTo({top:0,behavior:'instant'});
-    const loads={overview,shipments:listing,dispatch:loadDispatch,issues:loadIssues,staff:loadStaff,audit:loadAudit,detail:loadDetail,'issue-detail':loadIssueDetail};
+    const loads={overview,shipments:listing,dispatch:loadDispatch,issues:loadIssues,'customer-requests':loadCustomerRequests,staff:loadStaff,audit:loadAudit,detail:loadDetail,'issue-detail':loadIssueDetail};
     if(loads[to])loads[to](run);
   }
   async function overview(run){
@@ -171,6 +172,30 @@
   async function loadStaff(run){if(!owner())return;loading('staff-list','Loading staff directory…');try{const d=await api('/api/admin/staff?'+query(st.staff));if(run!==st.run)return;Object.assign(st.staff,{page:d.page,limit:d.limit,total:d.total});$('staff-list').replaceChildren();if(!(d.items||[]).length)empty('staff-list','No staff records found.');for(const item of d.items||[]){const card=node('div','staff-card');card.append(node('span','initials',initials(item.displayName)));const info=node('div','info');info.append(node('strong','',item.displayName||'—'),node('small','',`${item.role||'—'} · ${item.email||'—'}`));card.append(info,tag(item.active?'Active':'Inactive',item.active?'success':'warning'),btn('Edit',()=>editStaff(item)));$('staff-list').append(card);}paging(st.staff,'staff');}catch(e){if(run!==st.run)return;empty('staff-list','Staff directory unavailable.');fail(e);}}
   function editStaff(item){st.selectedStaff=item;const form=$('staff-form');form.elements.displayName.value=item.displayName||'';form.elements.email.value=item.email||'';form.elements.role.value=item.role||'Field Staff';form.elements.active.value=item.active?'true':'false';$('staff-form-title').textContent='Edit staff account';$('staff-subject-label').hidden=true;form.elements.accessSubject.required=false;$('staff-active-label').hidden=false;$('staff-submit').textContent='Update account ↗';form.scrollIntoView({block:'center',behavior:'smooth'});}
   function resetStaff(){st.selectedStaff=null;$('staff-form').reset();$('staff-form-title').textContent='Register staff account';$('staff-subject-label').hidden=false;$('staff-form').elements.accessSubject.required=true;$('staff-active-label').hidden=true;$('staff-submit').textContent='Create account ↗';}
+  async function loadCustomerRequests(run){
+    const target=$('customer-request-list');loading(target,'Loading customer requests…');
+    try{
+      const state=st.customerRequests;const d=await api(`/api/admin/customer-requests?status=${encodeURIComponent(state.status)}&limit=${state.limit}&offset=${(state.page-1)*state.limit}`);if(run!==st.run)return;
+      target.replaceChildren();if(!d.items.length)empty(target,'No requests in this status.');
+      for(const request of d.items){
+        const card=node('article','issue-card'),main=node('div','issue-card-main'),head=node('div','issue-card-head');head.append(node('h3','',`${request.requestReference} · ${request.senderName}`),tag(request.status,request.status==='Submitted'?'warning':'success'));
+        main.append(head,node('p','',`${request.senderEmail} · ${request.senderPhone}`),node('p','',`${request.pickupAddress} → ${request.destinationAddress}`),node('p','',`Receiver: ${request.receiverName} · ${request.receiverPhone}`),node('p','',`Service: ${request.service||'Not specified'} · Items: ${request.items}`));if(request.notes)main.append(node('p','',`Customer notes: ${request.notes}`));
+        card.append(main);
+        if(request.status==='Submitted'){
+          card.append(btn('Accept after review',()=>mutating(async()=>{await api(`/api/admin/customer-requests/${encodeURIComponent(request.id)}/status`,{status:'Accepted',expectedVersion:request.version});message('Request accepted for shipment setup.');navigate('customer-requests',true);},null),'action primary sm'));
+          card.append(btn('Decline request',()=>mutating(async()=>{await api(`/api/admin/customer-requests/${encodeURIComponent(request.id)}/status`,{status:'Declined',expectedVersion:request.version});message('Request declined.');navigate('customer-requests',true);},null),'action secondary sm'));
+        }else if(request.status==='Accepted'){
+          const form=node('form','form-card-inner'),fields=[];
+          for(const [label,name,kind] of [['Public origin summary','originPublic','text'],['Public destination summary','destinationPublic','text'],['Public item summary','publicItemSummary','text'],['Estimated delivery date','estimatedDeliveryDate','date'],['Public note','publicNote','text']]){
+            const wrapper=node('label','',label),input=node(kind==='text'?'input':'input');input.name=name;input.type=kind;input.maxLength=kind==='text'?160:undefined;if(['originPublic','destinationPublic','publicItemSummary'].includes(name))input.required=true;wrapper.append(input);form.append(wrapper);fields.push(input);
+          }
+          const submit=node('button','action primary sm','Register shipment');submit.type='submit';form.append(submit);form.addEventListener('submit',event=>{event.preventDefault();const payload=Object.fromEntries(new FormData(form));payload.expectedVersion=request.version;mutating(async()=>{const result=await api(`/api/admin/customer-requests/${encodeURIComponent(request.id)}/convert`,payload);message(`Shipment registered: ${result.shipment.trackingNumber}`);st.customerRequests.status='Converted';navigate('customer-requests',true);},submit);});card.append(form);
+        }
+        target.append(card);
+      }
+      $('customer-request-page-info').textContent=`Page ${state.page} · ${state.status}`;$('customer-request-prev').disabled=state.page<=1;$('customer-request-next').disabled=!d.page.hasMore;
+    }catch(e){if(run!==st.run)return;empty('customer-request-list','Customer requests unavailable.');fail(e);}
+  }
   async function loadAudit(run){if(!owner())return;loading('audit-table','Loading audit events…');try{const d=await api('/api/admin/audit?'+query(st.audit));if(run!==st.run)return;Object.assign(st.audit,{page:d.page,limit:d.limit,total:d.total});const columns=[{title:'Action',render:i=>twoLine(i.action||'—',i.resourceType||'')},{title:'Actor',render:i=>i.actor?.email||i.actor?.staffId||i.actor?.role||'—'},{title:'Resource',render:i=>i.resourceId||'—'},{title:'When',render:i=>date(i.createdAt)}];createTable('audit-table',columns,d.items||[],'No audit events found for these filters.');paging(st.audit,'audit');}catch(e){if(run!==st.run)return;empty('audit-table','Audit records unavailable.');fail(e);}}
   function wireList(formId,section){const f=$(formId);f.addEventListener('submit',e=>{e.preventDefault();st[section].filters=formValues(f);st[section].page=1;navigate(section==='list'?'shipments':section==='workers'?'dispatch':section);});}
   async function initialize(){dateLabel();
@@ -191,6 +216,9 @@
   $('dispatch-prev').addEventListener('click',()=>{if(st.dispatch.page>1){st.dispatch.page--;navigate('dispatch');}});$('dispatch-next').addEventListener('click',()=>{if(st.dispatch.page*st.dispatch.limit<st.dispatch.total){st.dispatch.page++;navigate('dispatch');}});
   $('worker-prev').addEventListener('click',()=>{if(st.workers.page>1){st.workers.page--;navigate('dispatch');}});$('worker-next').addEventListener('click',()=>{if(st.workers.page*st.workers.limit<st.workers.total){st.workers.page++;navigate('dispatch');}});
   $('issue-filters').addEventListener('submit',e=>{e.preventDefault();st.issues.filters=formValues(e.currentTarget);st.issues.page=1;navigate('issues');});
+  $('customer-request-filter').addEventListener('submit',e=>{e.preventDefault();st.customerRequests.status=e.currentTarget.elements.status.value;st.customerRequests.page=1;navigate('customer-requests');});
+  $('customer-request-prev').addEventListener('click',()=>{if(st.customerRequests.page>1){st.customerRequests.page--;navigate('customer-requests');}});
+  $('customer-request-next').addEventListener('click',()=>{st.customerRequests.page++;navigate('customer-requests');});
   $('issue-prev').addEventListener('click',()=>{if(st.issues.page>1){st.issues.page--;navigate('issues');}});$('issue-next').addEventListener('click',()=>{if(st.issues.page*st.issues.limit<st.issues.total){st.issues.page++;navigate('issues');}});
   $('staff-filters').addEventListener('submit',e=>{e.preventDefault();st.staff.filters=formValues(e.currentTarget);st.staff.page=1;navigate('staff');});
   $('staff-prev').addEventListener('click',()=>{if(st.staff.page>1){st.staff.page--;navigate('staff');}});$('staff-next').addEventListener('click',()=>{if(st.staff.page*st.staff.limit<st.staff.total){st.staff.page++;navigate('staff');}});

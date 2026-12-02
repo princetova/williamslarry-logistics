@@ -362,10 +362,12 @@ body:has(.quote-dialog[open]) .floating-whatsapp,body:has(.main-nav.open) .float
 .portal-toggle[aria-expanded="true"] .portal-chevron{transform:rotate(180deg)}
 .portal-popover{position:absolute;z-index:100;top:calc(100% + 13px);right:0;width:min(310px,calc(100vw - 30px));padding:12px;border:1px solid rgba(17,17,17,.12);border-radius:16px;background:rgba(255,255,255,.97);box-shadow:0 20px 55px rgba(0,25,55,.19),inset 0 1px rgba(255,255,255,.9);backdrop-filter:blur(20px)}
 .portal-panel-label{display:block;padding:5px 9px 9px;color:#506071;font-size:9px;font-weight:850;letter-spacing:.15em}
-.portal-option{display:grid;gap:4px;min-height:62px;padding:11px 10px;border-radius:11px;color:#111;text-decoration:none;transition:background .18s ease,transform .18s ease}
+.portal-option{position:relative;display:grid;gap:4px;min-height:62px;padding:11px 38px 11px 10px;border-radius:11px;color:#111;text-decoration:none;transition:background .18s ease,transform .18s ease}
 .portal-option:hover,.portal-option:focus-visible{background:#eaf4ff;transform:translateX(2px)}
 .portal-option strong{font-size:13px;font-weight:850}
 .portal-option span{color:#4a5664;font-size:11px;line-height:1.4}
+.portal-option .portal-option-direction{position:absolute;top:50%;right:13px;color:#007BFF;font-size:17px;line-height:1;transform:translateY(-50%)}
+.portal-panel-close,.portal-scrim{display:none}
 .portal-selector .portal-toggle:focus-visible,.portal-option:focus-visible{outline:3px solid #007BFF;outline-offset:2px}
 @media(max-width:1190px){.portal-toggle{font-size:10px}}
 @media(max-width:970px){
@@ -374,7 +376,14 @@ body:has(.quote-dialog[open]) .floating-whatsapp,body:has(.main-nav.open) .float
   .portal-chevron{margin-left:2px}
   .portal-popover{position:static;width:100%;margin:8px 0 4px;padding:8px;border-radius:13px;background:rgba(246,249,252,.98);box-shadow:inset 0 1px rgba(255,255,255,.9);transform:none}
   .portal-option{min-height:58px}
+  .portal-selector.is-open{position:static}
+  .portal-scrim:not([hidden]){display:block;position:fixed;inset:0;z-index:1000;background:rgba(4,15,28,.46);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+  .portal-popover.is-sheet{position:fixed;z-index:1001;box-sizing:border-box;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));top:auto;width:auto;max-width:calc(100vw - 24px);max-height:min(76dvh,520px);overflow:auto;overflow-x:hidden;margin:0;padding:16px;border:1px solid rgba(0,123,255,.18);border-radius:22px;background:rgba(255,255,255,.985);box-shadow:0 22px 70px rgba(0,17,38,.28);transform:none}
+  .portal-panel-close{display:inline-flex;float:right;align-items:center;justify-content:center;min-height:40px;margin:-4px 0 8px;padding:8px 13px;border:1px solid rgba(17,24,39,.14);border-radius:999px;background:#fff;color:#111;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+  .portal-panel-label{padding:8px 9px 12px}
+  .portal-option{clear:both;min-height:64px;padding-top:13px;padding-bottom:13px}
 }
+.portal-panel-close:focus-visible{outline:3px solid #007BFF;outline-offset:2px}
 
 /* Live tracking uses only the public tracking API projection. */
 .tracking-result{margin-top:20px;padding:clamp(17px,3vw,24px);border:1px solid rgba(0,123,255,.2);border-radius:17px;background:linear-gradient(145deg,#fff,#f5f9ff);color:#121820;box-shadow:0 16px 42px rgba(0,60,120,.08)}

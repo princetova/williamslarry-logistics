@@ -43,6 +43,12 @@ function phone(value, name) {
   return cleaned;
 }
 
+function optionalEmail(value, name) {
+  const cleaned = text(value ?? '', name, 254, {required: false}).toLowerCase();
+  if (cleaned && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) throw new HttpError(422, `${name} is invalid.`);
+  return cleaned;
+}
+
 function dateOnly(value, name, {required = false} = {}) {
   if ((value == null || value === '') && !required) return null;
   const cleaned = text(value, name, 10);
@@ -104,8 +110,10 @@ export function createTrackingNumber() {
 export function validateCreateShipment(input) {
   return {
     senderName: text(input.senderName, 'Sender name', 90),
+    senderEmail: optionalEmail(input.senderEmail, 'Sender email'),
     senderPhone: phone(input.senderPhone, 'Sender phone'),
     receiverName: text(input.receiverName, 'Receiver name', 90),
+    receiverEmail: optionalEmail(input.receiverEmail, 'Receiver email'),
     receiverPhone: phone(input.receiverPhone, 'Receiver phone'),
     originAddress: text(input.originAddress, 'Origin address', 300),
     originPublic: text(input.originPublic, 'Public origin summary', 120),
@@ -168,13 +176,13 @@ export async function createShipment(db, input, actor, options = {}) {
     try {
       await db.batch([
         db.prepare(`INSERT INTO shipments (
-          id, tracking_number, sender_name, sender_phone, receiver_name, receiver_phone,
+          id, tracking_number, sender_name, sender_email, sender_phone, receiver_name, receiver_email, receiver_phone,
           origin_address, origin_public, destination_address, destination_public,
           item_description, public_item_summary, current_status, estimated_delivery_date,
           internal_notes, version, created_at, updated_at, last_status_event_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Registered', ?, ?, 1, ?, ?, ?)`)
-          .bind(id, trackingNumber, values.senderName, values.senderPhone, values.receiverName,
-            values.receiverPhone, values.originAddress, values.originPublic, values.destinationAddress,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Registered', ?, ?, 1, ?, ?, ?)`)
+          .bind(id, trackingNumber, values.senderName, values.senderEmail, values.senderPhone, values.receiverName,
+            values.receiverEmail, values.receiverPhone, values.originAddress, values.originPublic, values.destinationAddress,
             values.destinationPublic, values.itemDescription, values.publicItemSummary,
             values.estimatedDeliveryDate, values.internalNotes, now, now, historyId),
         db.prepare(`INSERT INTO shipment_status_history (

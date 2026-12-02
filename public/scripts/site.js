@@ -15,6 +15,10 @@
   const quoteForm = $('#quote-form');
   const portalSelector = document.createElement('div');
   portalSelector.className = 'portal-selector';
+  const portalScrim = document.createElement('div');
+  portalScrim.className = 'portal-scrim';
+  portalScrim.hidden = true;
+  document.body.append(portalScrim);
   const portalToggle = document.createElement('button');
   portalToggle.type = 'button';
   portalToggle.className = 'nav-link portal-toggle';
@@ -31,26 +35,44 @@
   portalPanel.className = 'portal-popover';
   portalPanel.id = 'portal-options';
   portalPanel.hidden = true;
+  portalPanel.setAttribute('role', 'region');
   portalPanel.setAttribute('aria-label', 'Choose a protected workspace');
   const portalLabel = document.createElement('span');
   portalLabel.className = 'portal-panel-label';
   portalLabel.textContent = 'PROTECTED WORKSPACES';
   portalPanel.append(portalLabel);
+  const portalClose = document.createElement('button');
+  portalClose.type = 'button';
+  portalClose.className = 'portal-panel-close';
+  portalClose.textContent = 'Close';
+  portalClose.addEventListener('click', () => closePortal(true));
+  portalPanel.append(portalClose);
+  function addPortalOption(entry, before = null) {
+    const link = document.createElement('a');
+    link.className = `portal-option${entry.guest ? ' portal-guest-option' : ''}`;
+    link.href = entry.href;
+    const title = document.createElement('strong'); title.textContent = entry.title;
+    const description = document.createElement('span'); description.textContent = entry.description;
+    const direction = document.createElement('span'); direction.className = 'portal-option-direction';
+    direction.setAttribute('aria-hidden', 'true'); direction.textContent = '↗';
+    link.append(title, description, direction);
+    portalPanel.insertBefore(link, before);
+    return link;
+  }
   const portalEntries = [
     {href: '/admin/', title: 'Admin Portal', description: 'Management and administration'},
-    {href: '/staff/', title: 'Staff Portal', description: 'Delivery workers and field operations'}
+    {href: '/staff/', title: 'Staff Portal', description: 'Delivery workers and field operations'},
+    {href: '/track-shipment.html', title: 'Track without an account', description: 'Use a tracking number for public shipment updates', guest: true}
   ];
-  for (const entry of portalEntries) {
-    const link = document.createElement('a');
-    link.className = 'portal-option';
-    link.href = entry.href;
-    const title = document.createElement('strong');
-    title.textContent = entry.title;
-    const description = document.createElement('span');
-    description.textContent = entry.description;
-    link.append(title, description);
-    portalPanel.append(link);
-  }
+  for (const entry of portalEntries) addPortalOption(entry);
+  // Reveal customer login only after the server confirms complete readiness.
+  fetch('/api/customer-portal/status', {credentials: 'same-origin', headers: {accept: 'application/json'}})
+    .then(response => response.ok ? response.json() : null)
+    .then(status => {
+      if (!status?.available) return;
+      addPortalOption({href: '/customer/', title: 'Customer Portal', description: 'Your delivery requests and shipment updates'}, portalPanel.querySelector('.portal-guest-option'));
+    })
+    .catch(() => {});
   portalSelector.append(portalToggle, portalPanel);
   menu.insertBefore(portalSelector, $('.nav-mobile-cta', menu));
 
@@ -58,11 +80,27 @@
     if (portalPanel.hidden) return;
     portalPanel.hidden = true;
     portalToggle.setAttribute('aria-expanded', 'false');
+    portalSelector.classList.remove('is-open');
+    portalScrim.hidden = true;
+    portalPanel.classList.remove('is-sheet');
+    portalPanel.setAttribute('role', 'region');
+    portalPanel.removeAttribute('aria-modal');
+    if (portalPanel.parentElement === document.body) portalSelector.append(portalPanel);
     if (restoreFocus) portalToggle.focus();
   }
   function openPortal() {
     portalPanel.hidden = false;
     portalToggle.setAttribute('aria-expanded', 'true');
+    const isMobile = window.matchMedia('(max-width: 970px)').matches;
+    portalSelector.classList.toggle('is-open', isMobile);
+    portalPanel.setAttribute('role', isMobile ? 'dialog' : 'region');
+    if (isMobile) {
+      portalPanel.setAttribute('aria-modal', 'true');
+      portalPanel.classList.add('is-sheet');
+      portalScrim.hidden = false;
+      document.body.append(portalPanel);
+      portalPanel.querySelector('.portal-option')?.focus();
+    }
   }
 
   const year = $('#year');
@@ -102,9 +140,16 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       closePortal(true);
+    } else if (event.key === 'Tab' && portalPanel.getAttribute('role') === 'dialog') {
+      const items = [...portalPanel.querySelectorAll('a[href],button:not([disabled])')];
+      const first = items[0]; const last = items.at(-1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }
   });
+  portalScrim.addEventListener('click', () => closePortal());
   document.addEventListener('click', event => {
+    if (event.target === portalSelector && portalSelector.classList.contains('is-open')) closePortal();
     if (menu.classList.contains('open') && !event.target.closest('.site-header')) closeMenu();
     if (!portalSelector.contains(event.target)) closePortal();
   });

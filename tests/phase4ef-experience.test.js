@@ -13,8 +13,9 @@ import {assignShipment} from '../functions/_lib/staff.js';
 
 const publicPages = ['index.html', 'about.html', 'services.html', 'contact.html', 'track-shipment.html'];
 const here = dirname(fileURLToPath(import.meta.url));
-const migrations = [1, 2, 3, 4].map(number => resolve(here, `../migrations/000${number}_${[
+const migrations = [1, 2, 3, 4, 5].map(number => resolve(here, `../migrations/000${number}_${[
   'create_shipment_tracking', 'add_staff_authorization', 'add_dispatch_workflow', 'add_admin_portal_monitoring',
+  'customer_auth_portal',
 ][number - 1]}.sql`));
 const owner = {id:'owner-synthetic',subject:'owner-subject',email:'owner@example.test',displayName:'Synthetic Owner',role:'Owner',active:true,version:1};
 const worker = {id:'worker-synthetic',subject:'worker-subject',email:'worker@example.test',displayName:'Synthetic Worker',role:'Field Staff',active:true,version:1};
@@ -28,15 +29,25 @@ const shipmentInput = {
 
 test('public portal selector is available on all five public pages and only links to protected portals', async () => {
   const site = await readFile(new URL('../public/scripts/site.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../public/styles/09-2026-final-ui.css', import.meta.url), 'utf8');
   assert.match(site, /href: '\/admin\/'[\s\S]*?title: 'Admin Portal'/);
   assert.match(site, /href: '\/staff\/'[\s\S]*?title: 'Staff Portal'/);
+  assert.match(site, /title: 'Track without an account'[\s\S]*?guest: true/);
+  assert.match(site, /status\?\.available/);
+  assert.match(site, /portalPanel\.classList\.add\('is-sheet'\)/);
+  assert.match(site, /aria-modal', 'true'/);
+  assert.match(site, /portalScrim\.addEventListener/);
+  assert.match(site, /status\?\.available[\s\S]*?href: '\/customer\/'/);
   assert.match(site, /aria-expanded/);
   assert.match(site, /ArrowDown/);
   assert.match(site, /Escape/);
+  assert.match(css, /portal-popover\.is-sheet/);
+  assert.match(css, /safe-area-inset-bottom/);
+  assert.match(css, /prefers-reduced-motion:reduce[^}]*portal-option/s);
   for (const page of publicPages) {
     const html = await readFile(new URL(`../public/${page}`, import.meta.url), 'utf8');
     assert.match(html, /scripts\/site\.js/, page);
-    assert.match(html, /site\.js\?v=4\.6\.1/, page);
+    assert.match(html, /site\.js\?v=4\.6\.2/, page);
   }
   const routes = JSON.parse(await readFile(new URL('../public/_routes.json', import.meta.url), 'utf8'));
   assert.ok(routes.include.includes('/admin/*'));
