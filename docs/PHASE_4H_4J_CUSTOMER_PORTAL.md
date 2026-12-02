@@ -9,7 +9,7 @@ Phase 4E–4F is the current branch base at `0ba7c331808f77b6029d8ba10348f576913
 ## Architecture
 
 - Cloudflare Pages Functions remain the API/runtime layer; `SHIPMENTS_DB` remains the only database binding.
-- Better Auth `1.6.35` handles customer email/password registration, verification, sign-in, sign-out, sessions and password recovery. It uses the D1 binding directly and the existing Resend account for account email. No social login, paid identity product, WhatsApp API or client-side password/authentication implementation is added.
+- Better Auth `1.7.29` handles customer email/password registration, verification, sign-in, sign-out, sessions and password recovery. It uses the D1 binding directly and the existing Resend account for account email. No social login, paid identity product, WhatsApp API or client-side password/authentication implementation is added.
 - Better Auth customer identities live in `user`, `session`, `account`, `verification` and `rateLimit`. Company identities remain in `staff_accounts` behind Cloudflare Access. Customer sessions cannot satisfy Admin or Staff Access JWT checks.
 - Customer Portal APIs and assets are same-origin and return no-store responses. `/customer/` is session- and email-verification-protected; `/customer/login/` is withheld until both configuration and the migration schema are ready.
 - The public Login selector always retains Admin, Staff and guest tracking. It adds Customer Portal only when the server readiness endpoint confirms auth configuration and the required customer schema.
@@ -18,7 +18,7 @@ Phase 4E–4F is the current branch base at `0ba7c331808f77b6029d8ba10348f576913
 
 ## Local database changes
 
-Migration `0005_customer_auth_portal.sql` creates the Better Auth tables, customer profiles and addresses, customer delivery requests and append-only request history, customer/shipment links, notifications, customer audit records, privacy indexes and notification/link triggers. It adds private sender/receiver email columns to shipments. It does not modify existing production records and has not been applied remotely.
+Migration `0005_customer_auth_portal.sql` creates the Better Auth tables, customer profiles and addresses, customer delivery requests and append-only request history, customer/shipment links, notifications, customer audit records, privacy indexes, notification/link triggers, and a short-lived keyed email-quota ledger. It adds private sender/receiver email columns to shipments. It does not modify existing production records and has not been applied remotely.
 
 Apply locally with Wrangler 4.168.0 and the short persistence path used in verification:
 
@@ -68,15 +68,23 @@ After a separate reviewed migration and release approval:
 - Confirm production `SHIPMENTS_DB` binding and Pages compatibility flag `nodejs_compat`.
 - Set encrypted `CUSTOMER_AUTH_SECRET` to a newly generated random secret of at least 32 characters.
 - Set `CUSTOMER_AUTH_BASE_URL=https://williamslarrylogistics.com` and `CUSTOMER_ALLOWED_HOSTS=williamslarrylogistics.com` for the canonical host only; redirect aliases at the edge.
-- Set `CUSTOMER_PORTAL_ENABLED=true` only after migration 0005 and live email verification/reset testing.
+- Keep `CUSTOMER_PORTAL_ENABLED=false` until migration 0005 is separately approved and applied, then verify customer registration, email verification, reset and customer-request email delivery against production before enabling the portal.
+- Set `CUSTOMER_REGISTRATION_MODE=disabled` during preparation. To test one explicitly approved account without opening general registration, first authorize a restricted test window, set `CUSTOMER_PORTAL_ENABLED=true`, `CUSTOMER_REGISTRATION_MODE=allowlist`, and store only the approved test email in the encrypted `CUSTOMER_REGISTRATION_EMAIL_ALLOWLIST` secret. After testing, restore `CUSTOMER_PORTAL_ENABLED=false` and `CUSTOMER_REGISTRATION_MODE=disabled`. Public signup requires a later explicit approval and `CUSTOMER_REGISTRATION_MODE=public`.
 - Reuse the existing verified `RESEND_API_KEY`, `EMAIL_FROM`, and `EMAIL_ENABLED=true`. Customer verification/recovery messages consume the existing Resend account usage; there is no extra provider subscription in this implementation.
+- Auth email reservations are keyed recipient hashes rather than email addresses. Limits are two messages per recipient per hour and 30 total per day across auth flows; failed sends count against the cap to protect the shared Resend quota.
 - Test registration, verification, reset, customer linking and request email end-to-end in production only with synthetic data and after owner approval.
 
 Do not turn the readiness flag on until the schema and mail configuration pass. Pages preview and `pages.dev` hosts are rejected for customer auth.
 
+### Cloudflare Dashboard checklist
+
+In **Workers & Pages → williamslarry-logistics → Settings → Variables and Secrets**, select the **Production** environment only. Add `CUSTOMER_AUTH_BASE_URL=https://williamslarrylogistics.com`, `CUSTOMER_ALLOWED_HOSTS=williamslarrylogistics.com`, `CUSTOMER_PORTAL_ENABLED=false`, and `CUSTOMER_REGISTRATION_MODE=disabled`. Add `CUSTOMER_AUTH_SECRET` as an encrypted secret. When separately authorized to run restricted production email checks, add `CUSTOMER_REGISTRATION_EMAIL_ALLOWLIST` as an encrypted secret containing only the approved test account address; change the portal and mode flags only for the approved test window. Leave existing Resend variables unchanged.
+
+In **Settings → Functions → Compatibility flags**, verify `nodejs_compat` is enabled. In **Settings → Bindings**, verify the D1 binding name is `SHIPMENTS_DB` and points to `wll-shipments`. Do not add a second D1 binding. Generate a new secret locally only when its configuration is authorized, for example in PowerShell 7 with `[Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(48))`; paste it into Cloudflare’s secret field and do not save it in the repository or a report.
+
 ## Verification record
 
-- Full `npm test`: 96 passing after final implementation and UI verification.
+- Full `npm test`: 99 passing after the Better Auth upgrade, concurrent-auth regression additions, email quota and registration-gating coverage.
 - Better Auth lifecycle tests: registration, generic duplicate signup, email verification, verified sign-in, secure session cookie, no-store auth response, same-origin guard, unknown-account recovery, password reset, session revocation and sign-out.
 - API tests: customer data isolation, verified-email claim without enumeration, request email acceptance and pending review, atomic shipment conversion, append-only request history, address optimistic concurrency and protection of current default address.
 - Wrangler local D1: migrations 0001–0005 applied to a fresh isolated local database; synthetic shipment workflow exercised through registration, email link trigger, assignment, acknowledgement, progress, issue, public status notifications, delivery, unassignment and audit verification.
@@ -92,12 +100,18 @@ Do not turn the readiness flag on until the schema and mail configuration pass. 
 
 ## Final verification — 2026-12-02
 
-- Better Auth 1.6.35 remains pinned. It is the latest 1.6 release observed in the official release feed; 1.7.x is newer. The verified current advisories published fixes in 1.7.16 for conditional features including OAuth email verification, email OTP, admin/phone, and email-change flows. This application enables none of those plugins/features; email change and deletion are explicitly disabled. It also does not use `secondaryStorage` or cookie session cache. This is a feature-scoped assessment, not a claim of 1.6 LTS support. Do not upgrade without reviewing 1.7 migrations and D1 compatibility.
+- Better Auth is pinned to `1.7.29`. `npm audit` reports zero vulnerabilities. Official 1.6-to-1.7 upgrade guidance and runtime schema introspection were reviewed; the core configuration requires no additional upgrade migration. OAuth, admin, phone, email OTP and email-change plugins remain disabled; user email change and deletion are explicitly disabled.
 - D1 is an official Better Auth adapter. D1 lacks interactive transactions; Better Auth uses D1 batch operations. With `revokeSessionsOnPasswordReset`, a D1 write failure after token/session invalidation can leave the prior password active while sessions have been revoked; the customer must request a new reset link.
 - Added table `customer_email_verification_tokens` stores SHA-256 token digests with a one-hour expiry. A same-origin Pages Function atomically consumes the digest once, then Better Auth verifies the signed token. The email uses a URL fragment and requires an explicit confirm click so scanners and passive page loads do not consume the link. Replay is rejected. Password reset is one-use, one-hour and revokes sessions.
-- `0005_customer_auth_portal.sql` adds 14 tables, 18 indexes, 10 triggers and two default-empty shipment email columns. No destructive SQL is present (`DROP`, `DELETE` or `UPDATE` absent). Existing populated migrations 0001–0004 data preservation passed local testing. Backward-compatible shipment inserts remain valid due to the empty defaults. Production migration 0005 remains unapplied.
-- Full regression suite: 96/96. Actual Wrangler 4.168.0 Pages Functions and local D1: 18 HTTP checks passed, including registration, scanner-safe verification, replay rejection, login/logout, reset and session revocation/expiry, profile, addresses, delivery request with mock email accepted, shipment ownership claim and privacy, notifications, CSRF and Admin/Staff isolation. Synthetic local email was captured by a local mock; no real Resend request was made.
+- `0005_customer_auth_portal.sql` adds 15 tables, 20 indexes, 10 triggers and two default-empty shipment email columns. It also adds the keyed email-cap event table and two indexes. No destructive SQL is present (`DROP`, `DELETE` or `UPDATE` absent). Existing populated migrations 0001–0004 data preservation passed local testing. Production migration 0005 remains unapplied.
+- Final local migration SHA-256: `9EE6EEABD9EB9BF8057AC260DEA2865041A2A48B35D705B581F986EA279E7B7A`.
+- Full regression suite: 99/99. Wrangler 4.168.0 Pages Functions and local D1 runtime: 20 HTTP assertions passed across registration, verification, login, session, profile, addresses, request submission with mock email acceptance, shipment claim/privacy, notifications, CSRF, Admin/Staff isolation, password reset, session revocation, replay rejection and logout. The runtime email-cap test used separate synthetic accounts because one address is correctly limited to two auth messages/hour. Emails were captured by a local mock; no real Resend request was made.
+- The final gated-signup Pages Functions build received four additional HTTP checks: readiness in allowlist mode; non-allowlisted signup rejected without email; one approved address registered; verification email went to that synthetic address with the expected base URL. Regression tests also verify public mode must be explicit and malformed allowlists fail closed.
 - Desktop and mobile screenshots for all 12 requested states are in `C:\Users\HP\Documents\Codex\wll-phase4hj-customer-screenshots-20261202`. Browser checks found no horizontal overflow; reduced motion reports `0s` animation duration. Tablet-specific screenshots were not captured.
-- Interactive local preview: `https://127.0.0.1:8788` (local certificate exception may be needed); local synthetic email only. It runs with a disposable local D1 and mock mailer, not production credentials.
+- Interactive local preview: `https://127.0.0.1:8795` (local certificate exception may be needed); local synthetic email only. It runs with a disposable local D1, local KV and mock mailer, not production credentials.
 - Resend currently lists the free tier as 3,000 transactional emails/month and 100/day. Existing enquiry emails and new customer verification/reset/notice emails share that quota; do not enable paid overage without owner approval. See [Resend pricing](https://resend.com/pricing).
 - GitHub fetch failed (`github.com:443` could not connect), so production `main` is not freshly verified. This implementation is checkpointed locally on the dedicated feature branch. Before any release, fetch current production `main` and confirm Phase 4E–4F is present. Do not push or deploy until production configuration and migration 0005 are separately approved.
+
+## Safe rollback
+
+If the customer portal has a production fault, set `CUSTOMER_PORTAL_ENABLED=false` and `CUSTOMER_REGISTRATION_MODE=disabled` first, then roll back only the Pages deployment to the last verified application version. Keep migration 0005 and its customer records in place; it is additive and earlier application versions continue using existing shipment columns. Do not drop the new tables or Time Travel-restore the entire production database as an application rollback.

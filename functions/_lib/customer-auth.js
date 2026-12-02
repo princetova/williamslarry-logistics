@@ -2,9 +2,19 @@ import {betterAuth} from 'better-auth';
 import {HttpError} from './http.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const AUTH_EMAIL_HOURLY_RECIPIENT_LIMIT = 2;
+const AUTH_EMAIL_DAILY_GLOBAL_LIMIT = 30;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 export function customerAuthConfig(env, requestUrl) {
   const hosts = String(env.CUSTOMER_ALLOWED_HOSTS || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+  const registrationMode = String(env.CUSTOMER_REGISTRATION_MODE || 'disabled').trim().toLowerCase();
+  const registrationAllowlist = String(env.CUSTOMER_REGISTRATION_EMAIL_ALLOWLIST || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+  if (!['disabled', 'allowlist', 'public'].includes(registrationMode) ||
+      (registrationMode === 'allowlist' && (!registrationAllowlist.length || registrationAllowlist.some(email => !EMAIL.test(email))))) {
+    throw new HttpError(503, 'Customer registration is not configured safely.');
+  }
   const baseUrl = String(env.CUSTOMER_AUTH_BASE_URL || '').trim().replace(/\/$/, '');
   const secret = String(env.CUSTOMER_AUTH_SECRET || '');
   const url = new URL(requestUrl);
@@ -22,13 +32,36 @@ export function customerAuthConfig(env, requestUrl) {
   if (String(env.EMAIL_ENABLED ?? 'true').toLowerCase() === 'false' || !/^re_[A-Za-z0-9_-]+$/.test(apiKey) || !EMAIL.test(fromEmail) || !sender) {
     throw new HttpError(503, 'Customer account email is not configured.');
   }
-  return {hosts, baseUrl, secret, apiKey, sender};
+  return {hosts, baseUrl, secret, apiKey, sender, db: env.SHIPMENTS_DB, registrationMode, registrationAllowlist};
+}
+
+async function hashRecipient(secret, recipient) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret),
+    {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  const digest = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(recipient.trim().toLowerCase()));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// Reserve before contacting Resend. A database write enforces the recipient
+// and global caps atomically across concurrent Pages Function isolates.
+export async function reserveCustomerAuthEmail(db, secret, recipient, now = Date.now()) {
+  if (!db || !EMAIL.test(String(recipient || '').trim())) return false;
+  const recipientHash = await hashRecipient(secret, recipient);
+  await db.prepare('DELETE FROM customer_auth_email_events WHERE created_at <= ?').bind(now - DAY_MS).run();
+  const result = await db.prepare(`INSERT INTO customer_auth_email_events (event_id, recipient_hash, created_at)
+    SELECT ?, ?, ?
+    WHERE (SELECT COUNT(*) FROM customer_auth_email_events WHERE recipient_hash = ? AND created_at > ?) < ?
+      AND (SELECT COUNT(*) FROM customer_auth_email_events WHERE created_at > ?) < ?
+    RETURNING event_id`)
+    .bind(crypto.randomUUID(), recipientHash, now, recipientHash, now - HOUR_MS,
+      AUTH_EMAIL_HOURLY_RECIPIENT_LIMIT, now - DAY_MS, AUTH_EMAIL_DAILY_GLOBAL_LIMIT).all();
+  return (result.results || []).length === 1;
 }
 
 export async function assertCustomerPortalSchema(db) {
   if (!db) throw new HttpError(503, 'Customer account services are not available.');
   const required = ['user', 'session', 'account', 'verification', 'rateLimit', 'customer_profiles',
-    'customer_email_verification_tokens',
+    'customer_email_verification_tokens', 'customer_auth_email_events',
     'customer_addresses', 'customer_delivery_requests', 'customer_delivery_request_history', 'customer_request_shipments',
     'customer_shipment_links', 'customer_notifications', 'customer_audit_records'];
   try {
@@ -37,6 +70,7 @@ export async function assertCustomerPortalSchema(db) {
     if (required.some(name => !names.has(name))) throw new Error('Customer portal schema is incomplete.');
     await db.prepare('SELECT sender_email, receiver_email FROM shipments LIMIT 0').all();
     await db.prepare('SELECT last_mutation_id FROM customer_addresses LIMIT 0').all();
+    await db.prepare('SELECT event_id, recipient_hash, created_at FROM customer_auth_email_events LIMIT 0').all();
   } catch {
     throw new HttpError(503, 'Customer account services are not available.');
   }
@@ -67,7 +101,8 @@ function brandedEmail({title, message, actionLabel, actionUrl, expiry}) {
   <tr><td style="padding:16px 28px;background:#f8fafc;color:#667085;font-size:12px">WILLIAMSLARRY LOGISTICS · Customer Care</td></tr></table></td></tr></table></body></html>`;
 }
 
-async function sendAuthEmail({apiKey, sender}, to, subject, text, html) {
+async function sendAuthEmail({apiKey, sender, secret, db}, to, subject, text, html) {
+  if (!await reserveCustomerAuthEmail(db, secret, to)) return false;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {'content-type': 'application/json', authorization: `Bearer ${apiKey}`},
@@ -78,6 +113,7 @@ async function sendAuthEmail({apiKey, sender}, to, subject, text, html) {
     console.error('Customer account email delivery failed with status', response.status);
     throw new Error('Customer email could not be sent.');
   }
+  return true;
 }
 
 export async function sendCustomerNotice(env, requestUrl, {to, subject, title, message, actionLabel, actionPath}) {

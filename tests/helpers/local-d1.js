@@ -56,7 +56,17 @@ export class LocalD1 {
   async batch(statements) {
     this.database.exec('BEGIN IMMEDIATE');
     try {
-      const results = statements.map(statement => statement._run());
+      // D1 batch returns rows for SELECT statements as well as mutation
+      // metadata. Better Auth 1.7 uses SELECT pragma_table_info(?) inside a
+      // batch for runtime schema validation, so preserve that D1 behavior in
+      // this SQLite-backed test adapter.
+      const results = statements.map(statement => {
+        if (/^\s*(?:SELECT|PRAGMA)\b/i.test(statement.sql)) {
+          const rows = statement._statement().all(...statement.bindings);
+          return {success: true, results: rows, meta: {changes: 0, last_row_id: 0}};
+        }
+        return statement._run();
+      });
       this.database.exec('COMMIT');
       return results;
     } catch (caught) {

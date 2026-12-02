@@ -1,6 +1,6 @@
 PRAGMA foreign_keys = ON;
 
--- Better Auth 1.6.35 core schema. These identities belong only to customers;
+-- Better Auth 1.7.29 core schema. These identities belong only to customers;
 -- administrative and field identities remain in staff_accounts/Cloudflare Access.
 CREATE TABLE user (
   id TEXT PRIMARY KEY NOT NULL,
@@ -64,6 +64,19 @@ CREATE TABLE customer_email_verification_tokens (
 );
 CREATE INDEX idx_customer_email_verification_user_expiry
   ON customer_email_verification_tokens(user_id, expires_at);
+
+-- Store keyed recipient hashes instead of email addresses. This bounded
+-- event ledger prevents per-address email bursts and caps customer-auth
+-- email usage so account flows cannot consume the shared Resend quota.
+CREATE TABLE customer_auth_email_events (
+  event_id TEXT PRIMARY KEY NOT NULL,
+  recipient_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_customer_auth_email_recipient_time
+  ON customer_auth_email_events(recipient_hash, created_at DESC);
+CREATE INDEX idx_customer_auth_email_global_time
+  ON customer_auth_email_events(created_at DESC);
 
 CREATE TABLE rateLimit (
   id TEXT PRIMARY KEY NOT NULL,

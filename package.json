@@ -10,6 +10,6 @@
     "d1:migrate:local": "npx --yes wrangler@latest d1 migrations apply wll-shipments --local --config wrangler.local.jsonc"
   },
   "dependencies": {
-    "better-auth": "1.6.35"
+    "better-auth": "1.7.29"
   }
 }
