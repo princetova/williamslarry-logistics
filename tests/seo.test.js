@@ -71,9 +71,11 @@ test('verified local business details are consistent and map-ready', () => {
   assert.match(contact, /(?:Mon–Sun|Open daily) · 8:00 AM–6:00 PM/);
   assert.match(contact, /tel:\+2349038704667/);
   assert.match(contact, /tel:\+2349117056556/);
-  assert.match(contact, /google\.com\/maps\/search/);
+  assert.match(contact, /maps\.app\.goo\.gl\/LWrSa688Eubwz62A6/);
+  assert.match(contact, /FIND US ON GOOGLE MAPS/);
   const siteScript = fs.readFileSync(path.join(root, 'scripts', 'site.js'), 'utf8');
   assert.match(siteScript, /'@type': 'LocalBusiness'/);
+  assert.match(siteScript, /hasMap: 'https:\/\/maps\.app\.goo\.gl\/LWrSa688Eubwz62A6'/);
   assert.match(siteScript, /No\. 2A Aba Road, opposite Post Office/);
   assert.match(siteScript, /williamslarry_logistics/);
   for (const page of servicePages) assert.match(read(page), /"@type":"LocalBusiness".*No\. 2A Aba Road/s, `${page} includes verified local business schema`);
