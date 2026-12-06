@@ -22,6 +22,7 @@ test('public pages expose distinct titles, descriptions and canonical URLs', () 
     seenTitles.add(title);
     assert.ok(description.length >= 50 && description.length <= 170, `${page} description should be search-friendly`);
     assert.match(canonical, /^https:\/\/williamslarrylogistics\.com\//, `${page} canonical must use the production origin`);
+    if (servicePages.includes(page)) assert.equal(canonical, `https://williamslarrylogistics.com/${page.replace(/\.html$/, '')}`, `${page} canonical must match the clean deployed URL`);
   }
 });
 
@@ -41,7 +42,7 @@ test('crawl controls expose public pages and block private application routes', 
   const robots = read('robots.txt');
   for (const route of ['/admin', '/staff', '/customer', '/api/']) assert.ok(robots.includes(`Disallow: ${route}`), `${route} must be blocked in robots.txt`);
   const sitemap = read('sitemap.xml');
-  for (const page of [...publicPages.map((p) => p === 'index.html' ? '' : p), ...servicePages]) assert.ok(sitemap.includes(`https://williamslarrylogistics.com/${page}`), `${page} must be in sitemap.xml`);
+  for (const page of [...publicPages.map((p) => p === 'index.html' ? '' : p), ...servicePages.map((p) => p.replace(/\.html$/, ''))]) assert.ok(sitemap.includes(`https://williamslarrylogistics.com/${page}`), `${page} must be in sitemap.xml`);
   for (const privatePage of ['customer/index.html', 'customer/login/index.html', 'admin/index.html', 'staff/index.html']) assert.match(read(privatePage), /noindex,nofollow/i, `${privatePage} must remain non-indexable`);
 });
 
