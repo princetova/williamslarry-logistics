@@ -355,7 +355,7 @@
   updateProgress();
 
   // Respect reduced-motion preferences and avoid playing background media offscreen.
-  const videos = $$('video[autoplay]');
+  const videos = $$('video[data-motion-video]');
   const mobileViewport = window.matchMedia('(max-width: 700px)');
   function updateVideoMotion() {
     const allowMotion = !reducedMotion.matches && !mobileViewport.matches;
