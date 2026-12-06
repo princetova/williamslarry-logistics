@@ -463,6 +463,20 @@ body:has(.quote-dialog[open]) .floating-whatsapp,body:has(.main-nav.open) .float
 .site-footer .footer-contact-items strong,
 .site-footer .footer-reach h3 { color: #ffffff; }
 
+.contact-location { align-items: flex-start; }
+.contact-location > span { display: grid; gap: 7px; }
+.contact-location strong { line-height: 1.45; }
+.contact-location small { color: #637083; font-size: 12px; }
+.contact-location a { color: #007BFF; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-decoration: none; }
+.contact-map-section { background: #f7fafe; padding: 78px 0; }
+.contact-map-heading { max-width: 600px; margin-bottom: 24px; }
+.contact-map-heading h2 { margin: 10px 0 12px; }
+.contact-map-heading h2 em { color: #007BFF; font-style: normal; }
+.contact-map-heading p { color: #5e6c7e; }
+.contact-map-frame { overflow: hidden; border: 1px solid #dbe2eb; border-radius: 18px; min-height: 360px; background: #e8eef5; }
+.contact-map-frame iframe { display: block; width: 100%; height: 360px; border: 0; }
+@media (max-width: 600px) { .contact-map-section { padding: 56px 0; } .contact-map-frame, .contact-map-frame iframe { min-height: 300px; height: 300px; } }
+
 /* Remove the floating gap and rounding between the contact strip and footer. */
 .site-footer .footer-contact-strip {
   margin-top: 0;

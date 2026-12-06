@@ -59,3 +59,23 @@ test('homepage defers background videos and avoids autoplay on small viewports',
   assert.match(siteScript, /mobileViewport\.matches/);
 });
 
+test('verified local business details are consistent and map-ready', () => {
+  for (const page of [...publicPages, ...servicePages]) {
+    const html = read(page);
+    assert.match(html, /No\. 2A Aba Road, opposite Post Office/, `${page} includes the verified head-office address`);
+    assert.match(html, /Mon–Sun · 8:00 AM–6:00 PM|Open daily · 8:00 AM–6:00 PM/, `${page} includes the verified opening hours`);
+  }
+  const contact = read('contact.html');
+  assert.match(contact, /No\. 2A Aba Road, opposite Post Office/);
+  assert.match(contact, /Umuahia, Abia State, Nigeria/);
+  assert.match(contact, /(?:Mon–Sun|Open daily) · 8:00 AM–6:00 PM/);
+  assert.match(contact, /tel:\+2349038704667/);
+  assert.match(contact, /tel:\+2349117056556/);
+  assert.match(contact, /google\.com\/maps\/search/);
+  const siteScript = fs.readFileSync(path.join(root, 'scripts', 'site.js'), 'utf8');
+  assert.match(siteScript, /'@type': 'LocalBusiness'/);
+  assert.match(siteScript, /No\. 2A Aba Road, opposite Post Office/);
+  assert.match(siteScript, /williamslarry_logistics/);
+  for (const page of servicePages) assert.match(read(page), /"@type":"LocalBusiness".*No\. 2A Aba Road/s, `${page} includes verified local business schema`);
+});
+
