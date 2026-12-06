@@ -22,7 +22,22 @@
   }
   document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => go(button.dataset.view)));
   $('#menu-button').addEventListener('click', () => { const open = $('#portal-nav').classList.toggle('open'); $('#menu-button').setAttribute('aria-expanded', String(open)); });
-  $('#signout-button').addEventListener('click', async () => { try { await fetch('/api/customer-auth/sign-out', {method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'}}); } finally { location.assign('/customer/login/'); } });
+  $('#signout-button').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/customer-auth/sign-out', {
+        method: 'POST', credentials: 'same-origin',
+        headers: {'content-type': 'application/json', accept: 'application/json'},
+        body: JSON.stringify({}),
+      });
+      if (!response.ok) throw new Error('Sign-out was not confirmed.');
+      location.assign('/customer/login/');
+    } catch {
+      show('We could not confirm sign-out. Please try again.');
+      button.disabled = false;
+    }
+  });
   async function me() {
     try { const {customer} = await api('/me'); $('#customer-name').textContent = customer.name; $('#account-email').textContent = customer.email; $('#request-sender').value = customer.name; $('#request-email').value = customer.email; }
     catch (error) { show(error.message); }

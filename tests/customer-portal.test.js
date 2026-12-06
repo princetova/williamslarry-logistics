@@ -154,3 +154,12 @@ test('customer login and portal are included in protected Pages routing and use 
   assert.match(portal,/WLLWhatsAppFollowup\?\.onEmailAccepted/);
   assert.match(portal,/api\('\/requests'\)/);
 });
+
+test('customer sign-out sends a valid JSON body and redirects only after the server confirms logout', async()=>{
+  const portal=await readFile(new URL('../public/customer/portal.js',import.meta.url),'utf8');
+  const signOut=portal.slice(portal.indexOf("$('#signout-button').addEventListener"),portal.indexOf('async function me()'));
+  assert.match(signOut,/body:\s*JSON\.stringify\(\{\}\)/);
+  assert.match(signOut,/if \(!response\.ok\) throw/);
+  assert.match(signOut,/location\.assign\('\/customer\/login\/'\)/);
+  assert.match(signOut,/We could not confirm sign-out/);
+});

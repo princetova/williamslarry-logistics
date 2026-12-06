@@ -150,7 +150,11 @@ test('customer registration, verification, sign-in, session, sign-out and passwo
     assert.equal(newPassword.status, 200);
     const newCookie = newPassword.headers.get('set-cookie')?.split(';')[0];
     assert(newCookie);
-    const signedOut = await auth.handler(new Request(`${base}/sign-out`, {method: 'POST', headers: {origin: 'https://williamslarrylogistics.com', cookie: newCookie, 'cf-connecting-ip': '192.0.2.10'}}));
+    const browserSignOutHeaders = {origin: 'https://williamslarrylogistics.com', cookie: newCookie,
+      'content-type': 'application/json', accept: 'application/json', 'cf-connecting-ip': '192.0.2.10'};
+    const signedOut = await auth.handler(new Request(`${base}/sign-out`, {
+      method: 'POST', headers: browserSignOutHeaders, body: JSON.stringify({}),
+    }));
     assert.equal(signedOut.status, 200);
     const afterSignOut = await auth.handler(new Request(`${base}/get-session`, {headers: {cookie: newCookie, 'cf-connecting-ip': '192.0.2.10'}}));
     assert.equal(await afterSignOut.text(), 'null');
