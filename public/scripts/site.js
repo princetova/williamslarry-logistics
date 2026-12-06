@@ -356,18 +356,21 @@
 
   // Respect reduced-motion preferences and avoid playing background media offscreen.
   const videos = $$('video[autoplay]');
+  const mobileViewport = window.matchMedia('(max-width: 700px)');
   function updateVideoMotion() {
+    const allowMotion = !reducedMotion.matches && !mobileViewport.matches;
     videos.forEach(video => {
-      if (reducedMotion.matches) video.pause();
+      if (!allowMotion) video.pause();
       else video.play().catch(() => { /* poster remains visible if autoplay is blocked */ });
     });
   }
   updateVideoMotion();
   if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', updateVideoMotion);
+  if (mobileViewport.addEventListener) mobileViewport.addEventListener('change', updateVideoMotion);
   if ('IntersectionObserver' in window) {
     const mediaObserver = new IntersectionObserver(entries => entries.forEach(entry => {
       const video = entry.target;
-      if (reducedMotion.matches || !entry.isIntersecting) video.pause();
+      if (reducedMotion.matches || mobileViewport.matches || !entry.isIntersecting) video.pause();
       else video.play().catch(() => {});
     }), {threshold: .07});
     videos.forEach(video => mediaObserver.observe(video));

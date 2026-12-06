@@ -51,3 +51,11 @@ test('service index links to dedicated service guides', () => {
   for (const page of servicePages) assert.match(html, new RegExp(`href="${page}"`));
 });
 
+test('homepage defers background videos and avoids autoplay on small viewports', () => {
+  const html = read('index.html');
+  assert.equal((html.match(/<video\b[^>]*preload="none"/gi) || []).length, 2);
+  const siteScript = fs.readFileSync(path.join(root, 'scripts', 'site.js'), 'utf8');
+  assert.match(siteScript, /max-width: 700px/);
+  assert.match(siteScript, /mobileViewport\.matches/);
+});
+
