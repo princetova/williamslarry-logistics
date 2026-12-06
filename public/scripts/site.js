@@ -8,6 +8,32 @@
   'use strict';
   const $ = (s, root = document) => root.querySelector(s);
   const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+  // Keep public search metadata consistent without exposing portal routes.
+  const publicPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  const publicUrl = `https://williamslarrylogistics.com${publicPath === '/' ? '/' : publicPath}`;
+  const pageTitle = document.title;
+  const pageDescription = $('meta[name="description"]')?.content || 'WilliamsLarry Logistics — connecting businesses and delivering success in Nigeria.';
+  const socialImage = $('meta[property="og:image"]')?.content || 'https://williamslarrylogistics.com/assets/company/rider-on-bike.webp';
+  const addMeta = (attribute, key, content) => {
+    if (!content || document.head.querySelector(`meta[${attribute}="${key}"]`)) return;
+    const meta = document.createElement('meta'); meta.setAttribute(attribute, key); meta.content = content; document.head.append(meta);
+  };
+  addMeta('name', 'robots', 'index,follow');
+  addMeta('name', 'twitter:card', 'summary_large_image');
+  addMeta('name', 'twitter:title', pageTitle);
+  addMeta('name', 'twitter:description', pageDescription);
+  addMeta('name', 'twitter:image', socialImage);
+  addMeta('property', 'og:url', publicUrl);
+  addMeta('property', 'og:site_name', 'WilliamsLarry Logistics');
+  const schema = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'Organization', '@id': 'https://williamslarrylogistics.com/#organization', name: 'WilliamsLarry Logistics', url: 'https://williamslarrylogistics.com/', logo: 'https://williamslarrylogistics.com/assets/logo-mark.png', areaServed: 'Nigeria', contactPoint: { '@type': 'ContactPoint', telephone: '+2349038704667', contactType: 'customer service' } },
+    { '@type': publicPath === '/' ? 'WebSite' : 'WebPage', '@id': `${publicUrl}#page`, name: pageTitle, description: pageDescription, url: publicUrl, isPartOf: { '@id': 'https://williamslarrylogistics.com/#website' } },
+  ] };
+  if (publicPath !== '/') schema['@graph'].push({ '@type': 'WebSite', '@id': 'https://williamslarrylogistics.com/#website', name: 'WilliamsLarry Logistics', url: 'https://williamslarrylogistics.com/', publisher: { '@id': 'https://williamslarrylogistics.com/#organization' } });
+  if (publicPath === '/services.html') schema['@graph'].push({ '@type': 'ItemList', name: 'WilliamsLarry Logistics services', itemListElement: [
+    ['Relocation Services', '/relocation-services.html'], ['Pickup & Delivery', '/pickup-and-delivery.html'], ['Handling & Assistance', '/handling-and-assistance.html'], ['Packaging & Preparation', '/packaging-and-preparation.html'], ['Special Logistics', '/special-logistics.html'],
+  ].map(([name, url], index) => ({ '@type': 'ListItem', position: index + 1, name, url: `https://williamslarrylogistics.com${url}` })) });
+  const schemaScript = document.createElement('script'); schemaScript.type = 'application/ld+json'; schemaScript.textContent = JSON.stringify(schema); document.head.append(schemaScript);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const menu = $('#main-nav');
   const menuButton = $('#menu-toggle');
@@ -291,6 +317,9 @@
 
   const contactForm = $('#contact-form');
   if (contactForm) {
+    const requestedService = new URLSearchParams(window.location.search).get('service');
+    const serviceField = contactForm.elements.service;
+    if (requestedService && serviceField && [...serviceField.options].some(option => option.value === requestedService || option.textContent === requestedService)) serviceField.value = requestedService;
     contactForm.addEventListener('submit', event => {
       event.preventDefault();
       sendEnquiry(contactForm, 'contact', '#contact-result', '#contact-text');

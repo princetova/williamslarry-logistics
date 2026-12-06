@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /staff
+Disallow: /customer
+Disallow: /api/
+Disallow: /functions/
+Sitemap: https://williamslarrylogistics.com/sitemap.xml

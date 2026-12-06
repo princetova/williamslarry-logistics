@@ -289,6 +289,9 @@ body{background:var(--brand-white);color:#121212;font-size:15px}
   .footer-main{padding-block:65px 50px}
   .footer-social-row{padding-block:27px}
 }
+.service-guide-grid{display:grid;grid-template-columns:minmax(220px,.7fr) minmax(0,1.3fr);gap:28px;align-items:start;margin:72px 0 28px;padding:28px 0;border-top:1px solid rgba(17,17,17,.14);border-bottom:1px solid rgba(17,17,17,.14)}
+.service-guide-grid h2{margin:12px 0 0;font:800 clamp(28px,3.5vw,46px)/1.02 Manrope,sans-serif;letter-spacing:-.055em}.service-guide-grid h2 em{color:#007BFF;font-style:normal}.service-guide-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.service-guide-links a{display:grid;gap:5px;padding:16px;border:1px solid rgba(17,17,17,.13);border-radius:11px;color:#111;text-decoration:none;background:rgba(255,255,255,.62);transition:transform .18s ease,border-color .18s ease}.service-guide-links a:hover,.service-guide-links a:focus-visible{transform:translateY(-2px);border-color:#007BFF}.service-guide-links strong{font:800 13px/1.25 Manrope,sans-serif}.service-guide-links span{font-size:11px;color:#536273}.service-guide-links a:last-child{grid-column:1/-1}
+@media(max-width:740px){.service-guide-grid{grid-template-columns:1fr;margin-top:52px}.service-guide-links{grid-template-columns:1fr}.service-guide-links a:last-child{grid-column:auto}}
 @media(max-width:970px){.tracking-hero .page-hero-layout>div:first-child{flex:0 0 100%;width:calc(100vw - 36px);max-width:calc(100vw - 36px);min-width:0}.tracking-hero .page-hero-layout p{width:100%;max-width:100%;white-space:normal}}
 @media(max-width:530px){
   .container{width:calc(100% - 36px)}
@@ -445,7 +448,20 @@ body:has(.quote-dialog[open]) .floating-whatsapp,body:has(.main-nav.open) .float
   background: #080808;
   margin-top: 0;
   padding-top: 0;
+  color: #f7f9fc;
 }
+
+/* Keep the dark footer readable against its black material. */
+.site-footer a:not(.footer-action) { color: #d9e9ff; }
+.site-footer p { color: #b3b3b3; }
+.site-footer > .container > .footer-main span,
+.site-footer .footer-contact-heading span,
+.site-footer .footer-contact-label,
+.site-footer .footer-links > span,
+.site-footer .footer-reach > span { color: #69afff; }
+.site-footer .footer-contact-heading strong,
+.site-footer .footer-contact-items strong,
+.site-footer .footer-reach h3 { color: #ffffff; }
 
 /* Remove the floating gap and rounding between the contact strip and footer. */
 .site-footer .footer-contact-strip {
