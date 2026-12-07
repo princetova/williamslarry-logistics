@@ -115,12 +115,15 @@ CREATE TABLE vendor_settlements (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX idx_vendor_settlements_vendor_status ON vendor_settlements(vendor_id, status, created_at DESC);
+CREATE UNIQUE INDEX idx_vendor_settlements_transfer_reference
+  ON vendor_settlements(transfer_reference) WHERE transfer_reference <> '';
 
 CREATE TABLE financial_adjustments (
   id TEXT PRIMARY KEY NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('Refund','Adjustment','Reversal')),
   source_type TEXT NOT NULL,
   source_id TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL UNIQUE,
   amount_kobo INTEGER NOT NULL CHECK (amount_kobo > 0),
   reason TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested','Approved','Applied','Rejected')),

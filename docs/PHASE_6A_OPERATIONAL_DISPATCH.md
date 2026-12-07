@@ -38,6 +38,11 @@ checkpoint and has not been applied remotely.
 - `GET /api/staff/me` now includes `staff.registrationNumber` when migration
   0006 is present. Access authentication remains mandatory; the number is not
   an authentication credential.
+- `POST /api/staff/identify` accepts `{ "registrationNumber": "WI/LA/YY/NNN" }`
+  only after Staff Cloudflare Access authentication. The server compares the
+  submitted number with the authenticated worker's immutable number and returns
+  `{ "ok": true, "identified": true, "registrationNumber": "..." }` on a
+  match. Mismatches return a generic `422`; no public lookup is performed.
 - `GET /api/admin/staff?q=` searches display name, email and registration
   number. Responses include `registrationNumber` for issued accounts.
 - `GET /api/admin/dispatch/workers?q=` searches active Field Staff by name or

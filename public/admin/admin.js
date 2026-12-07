@@ -234,5 +234,29 @@
   $('staff-form').addEventListener('submit',e=>{e.preventDefault();if(!ownerOrAdmin())return;const form=e.currentTarget;mutating(async()=>{const payload=formValues(form);if(st.selectedStaff){delete payload.accessSubject;payload.expectedVersion=st.selectedStaff.version;payload.active=payload.active==='true';await api('/api/admin/staff/'+encodeURIComponent(st.selectedStaff.id),payload);message('Staff account updated.');}else{await api('/api/admin/staff',payload);message('Staff account created.');}resetStaff();await loadStaff(++st.run);},$('staff-submit'));});
   $('create-form').addEventListener('submit',e=>{e.preventDefault();const form=e.currentTarget;mutating(async()=>{const payload=formValues(form);for(const key of ['senderPhone','receiverPhone']){const n=(payload[key]||'').replace(/\D/g,'').length;if(n<7||n>15)throw new ApiError('Both phone numbers must contain 7–15 digits.',422);}const response=await api('/api/admin/shipments',payload),ref=response.shipment?.trackingNumber;if(!refPattern.test(ref||''))throw new ApiError('The server response was incomplete. Check the shipment register before retrying.',0);form.reset();st.shipmentRef=ref;message('Shipment registered. Reference: '+ref);navigate('detail',true);},form.querySelector('[type="submit"]'));});
   window.addEventListener('pagehide',()=>{st.run++;wipePrivate();});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+  function ensureAdjustmentPanel(){
+    if($('finance-adjustments'))return;
+    const section=node('section','glass-panel');section.style.marginTop='18px';
+    const heading=node('div','panel-heading'),headingCopy=node('div');headingCopy.append(node('div','eyebrow','ADJUSTMENTS / REFUNDS / REVERSALS'),node('h2','', 'Controlled financial corrections'));heading.append(headingCopy);
+    const form=node('form','filter-strip compact');form.id='adjustment-form';
+    const selectField=(label,name,options)=>{const wrapper=node('label','',label),select=node('select');select.name=name;for(const option of options){const item=node('option','',option.label);item.value=option.value;select.append(item);}wrapper.append(select);return wrapper;};
+    const textField=(label,name,type='text')=>{const wrapper=node('label','',label),input=node('input');input.name=name;input.type=type;input.required=true;input.maxLength=type==='number'?undefined:500;if(type==='number')input.min='1';wrapper.append(input);return wrapper;};
+    form.append(selectField('Kind','kind',[{label:'Refund',value:'Refund'},{label:'Adjustment',value:'Adjustment'},{label:'Reversal',value:'Reversal'}]),selectField('Source type','sourceType',[{label:'Vendor order',value:'vendor_order'},{label:'Payment collection',value:'payment_collection'},{label:'Financial transaction',value:'financial_transaction'}]),textField('Source reference','sourceId'),textField('Amount (kobo)','amountKobo','number'),textField('Reason','reason'));const submit=node('button','action primary','Request correction');submit.type='submit';form.append(submit);
+    const tableHost=node('div','table-host');tableHost.id='finance-adjustments';tableHost.append(node('div','loading-state','Loading adjustments…'));section.append(heading,form,tableHost);$('finance').append(section);
+    form.addEventListener('submit',event=>{event.preventDefault();const payload=Object.fromEntries(new FormData(event.currentTarget));payload.amountKobo=Number(payload.amountKobo);payload.idempotencyKey=crypto.randomUUID();mutating(async()=>{await api('/api/admin/financial/adjustments',payload);event.currentTarget.reset();message('Financial correction requested for executive approval.');loadAdjustments();},submit);});
+  }
+  async function loadAdjustments(){
+    if(!finance())return;ensureAdjustmentPanel();
+    try{
+      const data=await api('/api/admin/financial/adjustments?limit=20&offset=0');
+      const action=item=>{
+        if(item.status==='Requested'&&owner()&&item.requestedBy!==st.user.displayName){const approve=()=>mutating(async()=>{await api(`/api/admin/financial/adjustments/${encodeURIComponent(item.id)}/approve`,{expectedVersion:item.version});message('Correction approved.');loadAdjustments();},null);return btn('Approve',approve,'action primary sm');}
+        if(item.status==='Approved'&&ownerOrAdmin()){const apply=()=>mutating(async()=>{await api(`/api/admin/financial/adjustments/${encodeURIComponent(item.id)}/apply`,{expectedVersion:item.version});message('Correction applied to the ledger.');loadAdjustments();},null);return btn('Apply',apply,'action primary sm');}
+        return '—';
+      };
+      createTable('finance-adjustments',[{title:'Kind',render:item=>twoLine(item.kind,item.sourceType+': '+item.sourceId)},{title:'Amount',render:item=>kobo(item.amountKobo)},{title:'Status',render:item=>statBadge(item.status)},{title:'Action',render:action}],data.items||[],'No financial corrections requested.');
+    }catch(error){empty('finance-adjustments','Adjustments unavailable.');fail(error);}
+  }
+  document.addEventListener('click',event=>{if(event.target.closest('[data-view="finance"]'))loadAdjustments();});
   initialize();
 })();

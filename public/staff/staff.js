@@ -575,6 +575,26 @@
     return mutateDelivery(`/api/staff/deliveries/${encodeURIComponent(delivery.trackingNumber)}/collection`, values, button, message, 'Collection declaration recorded; company verification is still required.');
   }
 
+  async function identifyRegistration() {
+    const form = $('#registration-identification');
+    const message = $('#registration-message');
+    const button = form.querySelector('button[type="submit"]');
+    const value = String(new FormData(form).get('registrationNumber') || '').trim().toUpperCase();
+    button.disabled = true;
+    setFormMessage(message, 'Verifying this number against your authenticated identity…');
+    try {
+      await api('/api/staff/identify', {method: 'POST', body: {registrationNumber: value}});
+      form.hidden = true;
+      $('#access-state').hidden = true;
+      $('#app').hidden = false;
+      await loadDashboard();
+    } catch (error) {
+      if (!error.auth) setFormMessage(message, error.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function boot() {
     updateConnectivity();
     try {
@@ -589,9 +609,16 @@
         registration.hidden = false;
       }
       $('#worker-mark').textContent = label.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
-      $('#access-state').hidden = true;
-      $('#app').hidden = false;
-      await loadDashboard();
+      if (!payload.staff.registrationNumber) {
+        $('#access-title').textContent = 'Registration number unavailable';
+        $('#access-message').textContent = 'Your account has no active staff registration number. Contact an administrator.';
+        $('#access-retry').hidden = false;
+        return;
+      }
+      $('#access-title').textContent = 'Confirm your staff identity';
+      $('#access-message').textContent = 'Cloudflare Access has authenticated you. Enter your issued registration number to continue.';
+      $('#registration-identification').hidden = false;
+      $('#registration-number').focus();
     } catch (error) {
       if (error.auth) return;
       $('#access-title').textContent = 'Could not reach your workspace';
@@ -621,6 +648,7 @@
     loadDeliveries().catch(error => { if (!error.auth) setMessage(error.message, true); });
   });
   $('#detail-back').addEventListener('click', () => setView('deliveries'));
+  $('#registration-identification').addEventListener('submit', event => { event.preventDefault(); identifyRegistration(); });
   window.addEventListener('offline', updateConnectivity);
   window.addEventListener('online', () => { updateConnectivity(); loadDashboard({showErrors: true}); });
   boot();

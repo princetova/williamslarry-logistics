@@ -7,7 +7,7 @@ collections, rider remittances, vendor entitlements, settlements, refunds and
 adjustments. It does not initiate bank transfers, change shipment prices, or
 claim net profit. Migration `0009_fulfilment_financial_ledger.sql` is local-only
 until separately reviewed and authorized. Current local SHA-256:
-`ED56E6EA34CA71B32DAFC5692A259BDF3E686A6D2B78588726901DD5AC3BF1ED`.
+`717DBF9786ADD94172B3BE86076C1E423E46BFFCB777CBD69429115351A03EC4`.
 
 The release order remains `0007_vendor_fulfilment_core.sql`,
 `0008_add_operational_admin_role.sql`, then `0009_fulfilment_financial_ledger.sql`.
@@ -51,6 +51,10 @@ Vendor middleware. Amounts are integer NGN kobo.
 | `POST /api/admin/financial/settlements` | Owner/Admin | `{vendorId, amountKobo, idempotencyKey}`; creates `Awaiting approval`. |
 | `POST /api/admin/financial/settlements/{id}/approve` | Owner only | `{expectedVersion}`; approval is not a transfer and maker-checker is enforced. |
 | `POST /api/admin/financial/settlements/{id}/transfer` | Owner/Admin | `{expectedVersion, transferReference, transferEvidence}` records a manual transfer already performed; it never calls a bank API. |
+| `GET /api/admin/financial/adjustments` | Owner/Admin | Paginated refunds, adjustments and reversals; source references and reasons are exposed only inside the protected workspace. |
+| `POST /api/admin/financial/adjustments` | Owner/Admin | `{kind, sourceType, sourceId, amountKobo, reason, idempotencyKey}` creates a requested correction. |
+| `POST /api/admin/financial/adjustments/{id}/approve` | Owner only | `{expectedVersion}` approves a correction; maker-checker prevents self-approval. |
+| `POST /api/admin/financial/adjustments/{id}/apply` | Owner/Admin | `{expectedVersion}` posts the balanced correction ledger entry and adjusts the verified vendor balance atomically. |
 | `GET /api/vendor/financial/overview` | Vendor session | Own verified collections and settlement buckets only. |
 | `GET /api/vendor/financial/statement` | Vendor session | Own CSV statement with spreadsheet-formula injection protection. |
 | `GET /api/ceo/overview` | Owner | Existing CEO overview now includes authoritative financial fields only when migration 0009 exists. |

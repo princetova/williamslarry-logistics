@@ -171,7 +171,7 @@ export async function approveSettlement(db,id,expectedVersion,actor,requestId=nu
 }
 
 export async function recordSettlementTransfer(db,id,input,actor,requestId=null){
-  actorOf(actor); requirePermission(actor,'finance.reconcile'); const reference=text(input?.transferReference,'Transfer reference',160,true), evidence=text(input?.transferEvidence,'Transfer evidence',500,true); const row=await db.prepare('SELECT * FROM vendor_settlements WHERE id=?').bind(id).first(); if(!row)throw new HttpError(404,'Settlement not found.'); if(row.status!=='Approved')throw new HttpError(409,'Only approved settlements can be recorded as transferred.'); const version=Number(input?.expectedVersion); const now=new Date().toISOString(); const result=await db.batch([db.prepare(`UPDATE vendor_settlements SET status='Settled',transferred_by_staff_id=?,transfer_reference=?,transfer_evidence=?,version=version+1,updated_at=? WHERE id=? AND status='Approved' AND version=?`).bind(actor.id,reference,evidence,now,id,version),db.prepare(`UPDATE vendor_financial_balances SET reserved_kobo=reserved_kobo-?,settled_kobo=settled_kobo+?,version=version+1,updated_at=? WHERE vendor_id=? AND reserved_kobo>=?`).bind(Number(row.amount_kobo),Number(row.amount_kobo),now,row.vendor_id,Number(row.amount_kobo)),audit(db,actor,'finance.settlement_transfer_recorded','vendor_settlement',id,{transferReference:reference},requestId)]); if(Number(result[0]?.meta?.changes||0)!==1||Number(result[1]?.meta?.changes||0)!==1)throw new HttpError(409,'The settlement or available balance changed.'); return {settlement:await getSettlement(db,id)};
+  actorOf(actor); requirePermission(actor,'finance.reconcile'); const reference=text(input?.transferReference,'Transfer reference',160,true), evidence=text(input?.transferEvidence,'Transfer evidence',500,true); const row=await db.prepare('SELECT * FROM vendor_settlements WHERE id=?').bind(id).first(); if(!row)throw new HttpError(404,'Settlement not found.'); if(row.status!=='Approved')throw new HttpError(409,'Only approved settlements can be recorded as transferred.'); const duplicate=await db.prepare("SELECT id FROM vendor_settlements WHERE transfer_reference=? AND id<>?").bind(reference,id).first(); if(duplicate)throw new HttpError(409,'That transfer reference has already been recorded.'); const version=Number(input?.expectedVersion); const now=new Date().toISOString(); let result; try { result=await db.batch([db.prepare(`UPDATE vendor_settlements SET status='Settled',transferred_by_staff_id=?,transfer_reference=?,transfer_evidence=?,version=version+1,updated_at=? WHERE id=? AND status='Approved' AND version=?`).bind(actor.id,reference,evidence,now,id,version),db.prepare(`UPDATE vendor_financial_balances SET reserved_kobo=reserved_kobo-?,settled_kobo=settled_kobo+?,version=version+1,updated_at=? WHERE vendor_id=? AND reserved_kobo>=?`).bind(Number(row.amount_kobo),Number(row.amount_kobo),now,row.vendor_id,Number(row.amount_kobo)),audit(db,actor,'finance.settlement_transfer_recorded','vendor_settlement',id,{transferReference:reference},requestId)]); } catch (caught) { if (/unique/i.test(String(caught?.message)) && /transfer_reference/i.test(String(caught?.message))) throw new HttpError(409,'That transfer reference has already been recorded.'); throw caught; } if(Number(result[0]?.meta?.changes||0)!==1||Number(result[1]?.meta?.changes||0)!==1)throw new HttpError(409,'The settlement or available balance changed.'); return {settlement:await getSettlement(db,id)};
 }
 
 export async function getFinancialOverview(db, {from = null, to = null, vendorId = null} = {}) {
@@ -191,3 +191,100 @@ export async function getFinancialOverview(db, {from = null, to = null, vendorId
 export async function listCollections(db, params){const {page,limit,offset}=pagination(params); const r=await db.prepare(`SELECT c.id,c.vendor_order_id,c.amount_collected_kobo,c.payment_method,c.payment_reference,c.outcome,c.collected_at,c.verified_at,c.version,o.order_reference,v.business_name,s.tracking_number,staff.display_name AS rider_name FROM payment_collections c JOIN vendor_orders o ON o.id=c.vendor_order_id JOIN vendor_accounts v ON v.id=o.vendor_id LEFT JOIN shipments s ON s.id=c.shipment_id LEFT JOIN staff_accounts staff ON staff.id=c.rider_staff_id ORDER BY c.created_at DESC LIMIT ? OFFSET ?`).bind(limit,offset).all(); return {page,limit,items:(r.results||[]).map(x=>({id:x.id,vendorOrderId:x.vendor_order_id,orderReference:x.order_reference,vendorName:x.business_name,trackingNumber:x.tracking_number||null,amountCollectedKobo:Number(x.amount_collected_kobo),paymentMethod:x.payment_method,paymentReference:x.payment_reference,outcome:x.outcome,collectedAt:x.collected_at,verifiedAt:x.verified_at,riderName:x.rider_name,version:Number(x.version)}))};}
 export async function listRemittances(db, params){const {page,limit,offset}=pagination(params); const r=await db.prepare(`SELECT r.*,s.display_name AS rider_name FROM rider_remittances r JOIN staff_accounts s ON s.id=r.rider_staff_id ORDER BY r.created_at DESC LIMIT ? OFFSET ?`).bind(limit,offset).all(); return {page,limit,items:(r.results||[]).map(x=>({id:x.id,riderStaffId:x.rider_staff_id,riderName:x.rider_name,amountKobo:Number(x.amount_kobo),status:x.status,reference:x.remittance_reference,version:Number(x.version),createdAt:x.created_at}))};}
 export async function listSettlements(db, params){const {page,limit,offset}=pagination(params); const r=await db.prepare(`SELECT s.*,v.business_name FROM vendor_settlements s JOIN vendor_accounts v ON v.id=s.vendor_id ORDER BY s.created_at DESC LIMIT ? OFFSET ?`).bind(limit,offset).all(); return {page,limit,items:(r.results||[]).map(x=>({id:x.id,vendorId:x.vendor_id,vendorName:x.business_name,amountKobo:Number(x.amount_kobo),status:x.status,preparedByStaffId:x.prepared_by_staff_id,approvedByStaffId:x.approved_by_staff_id,version:Number(x.version),createdAt:x.created_at}))};}
+
+const ADJUSTMENT_KINDS = new Set(['Refund', 'Adjustment', 'Reversal']);
+const ADJUSTMENT_SOURCES = new Set(['vendor_order', 'payment_collection', 'financial_transaction']);
+
+export async function getAdjustment(db, id) {
+  const row = await db.prepare(`SELECT a.*,requested.display_name AS requested_by_name,approved.display_name AS approved_by_name,applied.display_name AS applied_by_name
+    FROM financial_adjustments a JOIN staff_accounts requested ON requested.id=a.requested_by_staff_id
+    LEFT JOIN staff_accounts approved ON approved.id=a.approved_by_staff_id
+    LEFT JOIN staff_accounts applied ON applied.id=a.applied_by_staff_id WHERE a.id=?`).bind(id).first();
+  return row ? {
+    id: row.id, kind: row.kind, sourceType: row.source_type, sourceId: row.source_id,
+    amountKobo: Number(row.amount_kobo), reason: row.reason, status: row.status,
+    requestedBy: {id: row.requested_by_staff_id, displayName: row.requested_by_name},
+    approvedBy: row.approved_by_staff_id ? {id: row.approved_by_staff_id, displayName: row.approved_by_name} : null,
+    appliedBy: row.applied_by_staff_id ? {id: row.applied_by_staff_id, displayName: row.applied_by_name} : null,
+    version: Number(row.version), createdAt: row.created_at, updatedAt: row.updated_at,
+  } : null;
+}
+
+async function adjustmentVendor(db, sourceType, sourceId) {
+  if (sourceType === 'vendor_order') return (await db.prepare('SELECT vendor_id AS vendorId FROM vendor_orders WHERE id=?').bind(sourceId).first())?.vendorId || null;
+  if (sourceType === 'payment_collection') return (await db.prepare('SELECT o.vendor_id AS vendorId FROM payment_collections c JOIN vendor_orders o ON o.id=c.vendor_order_id WHERE c.id=?').bind(sourceId).first())?.vendorId || null;
+  if (sourceType === 'financial_transaction') return (await db.prepare(`SELECT o.vendor_id AS vendorId FROM financial_transactions t LEFT JOIN vendor_orders o ON o.id=t.source_id WHERE t.id=?`).bind(sourceId).first())?.vendorId || null;
+  return null;
+}
+
+export async function requestAdjustment(db, input, actor, requestId = null) {
+  actorOf(actor); requirePermission(actor, 'finance.prepare');
+  const kind = text(input?.kind, 'Adjustment kind', 20, true);
+  const sourceType = text(input?.sourceType, 'Source type', 30, true);
+  const sourceId = text(input?.sourceId, 'Source reference', 120, true);
+  const amount = money(input?.amountKobo, 'Adjustment amount', {positive: true});
+  const reason = text(input?.reason, 'Reason', 500, true);
+  const idempotencyKey = text(input?.idempotencyKey, 'Idempotency key', 120, true);
+  if (!ADJUSTMENT_KINDS.has(kind) || !ADJUSTMENT_SOURCES.has(sourceType)) throw new HttpError(422, 'Adjustment type or source is invalid.');
+  if (kind === 'Reversal') {
+    const original = await db.prepare("SELECT id,status FROM financial_transactions WHERE id=? AND status='Posted'").bind(sourceId).first();
+    if (!original) throw new HttpError(422, 'A reversal must reference a posted financial transaction.');
+  } else if (!await adjustmentVendor(db, sourceType, sourceId)) {
+    throw new HttpError(404, 'The financial source reference was not found.');
+  }
+  const existing = await db.prepare('SELECT id FROM financial_adjustments WHERE idempotency_key=?').bind(idempotencyKey).first();
+  if (existing) return {created: false, adjustment: await getAdjustment(db, existing.id)};
+  const id = crypto.randomUUID(); const now = new Date().toISOString();
+  await db.batch([
+    db.prepare(`INSERT INTO financial_adjustments(id,kind,source_type,source_id,idempotency_key,amount_kobo,reason,status,requested_by_staff_id,version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'Requested',?,1,?,?)`).bind(id, kind, sourceType, sourceId, idempotencyKey, amount, reason, actor.id, now, now),
+    audit(db, actor, 'finance.adjustment_requested', 'financial_adjustment', id, {kind, sourceType, sourceId, amountKobo: amount, reason}, requestId),
+  ]);
+  return {created: true, adjustment: await getAdjustment(db, id)};
+}
+
+export async function approveAdjustment(db, id, expectedVersion, actor, requestId = null) {
+  actorOf(actor);
+  const row = await db.prepare('SELECT * FROM financial_adjustments WHERE id=?').bind(id).first();
+  if (!row) throw new HttpError(404, 'Adjustment not found.');
+  if (row.requested_by_staff_id === actor.id) throw new HttpError(403, 'An adjustment maker cannot approve their own request.');
+  requireRole(actor, ['Owner']); requirePermission(actor, 'finance.approve');
+  const version = Number(expectedVersion); if (!Number.isInteger(version) || version < 1) throw new HttpError(422, 'expectedVersion must be a positive integer.');
+  const now = new Date().toISOString();
+  const result = await db.batch([
+    db.prepare(`UPDATE financial_adjustments SET status='Approved',approved_by_staff_id=?,version=version+1,updated_at=? WHERE id=? AND status='Requested' AND version=?`).bind(actor.id, now, id, version),
+    audit(db, actor, 'finance.adjustment_approved', 'financial_adjustment', id, {amountKobo: Number(row.amount_kobo), kind: row.kind}, requestId),
+  ]);
+  if (Number(result[0]?.meta?.changes || 0) !== 1) throw new HttpError(409, 'The adjustment was changed by another request.');
+  return {adjustment: await getAdjustment(db, id)};
+}
+
+export async function applyAdjustment(db, id, expectedVersion, actor, requestId = null) {
+  actorOf(actor); requirePermission(actor, 'finance.reconcile');
+  const row = await db.prepare('SELECT * FROM financial_adjustments WHERE id=?').bind(id).first();
+  if (!row) throw new HttpError(404, 'Adjustment not found.');
+  if (row.status !== 'Approved') throw new HttpError(409, 'Only approved adjustments can be applied.');
+  const version = Number(expectedVersion); if (!Number.isInteger(version) || version < 1) throw new HttpError(422, 'expectedVersion must be a positive integer.');
+  const vendorId = await adjustmentVendor(db, row.source_type, row.source_id);
+  const balance = vendorId ? await db.prepare('SELECT available_kobo,version FROM vendor_financial_balances WHERE vendor_id=?').bind(vendorId).first() : null;
+  if (vendorId && (!balance || Number(balance.available_kobo) < Number(row.amount_kobo))) throw new HttpError(422, 'The adjustment exceeds the available vendor balance.');
+  const now = new Date().toISOString(); const txId = crypto.randomUUID();
+  const statements = [
+    db.prepare(`UPDATE financial_adjustments SET status='Applied',applied_by_staff_id=?,version=version+1,updated_at=? WHERE id=? AND status='Approved' AND version=?`).bind(actor.id, now, id, version),
+    db.prepare(`INSERT INTO financial_transactions(id,transaction_type,source_type,source_id,idempotency_key,status,created_by_staff_id,created_at,updated_at) VALUES(?,?,?,?,?,'Draft',?,?,?)`).bind(txId, row.kind, 'financial_adjustment', id, `adjustment:${id}`, actor.id, now, now),
+    db.prepare(`INSERT INTO financial_ledger_entries(id,transaction_id,account_code,debit_kobo,credit_kobo,memo,created_at) VALUES(?,?,?, ?,0,?,?), (?,?,?,0,? ,?,?)`).bind(crypto.randomUUID(), txId, 'FINANCIAL_ADJUSTMENTS', Number(row.amount_kobo), `${row.kind}: ${row.reason}`, now, crypto.randomUUID(), txId, 'CASH_CLEARING', Number(row.amount_kobo), `${row.kind}: ${row.reason}`, now),
+    db.prepare(`UPDATE financial_transactions SET status='Posted',updated_at=? WHERE id=? AND status='Draft'`).bind(now, txId),
+    ...(vendorId ? [db.prepare(`UPDATE vendor_financial_balances SET available_kobo=available_kobo-?,version=version+1,updated_at=? WHERE vendor_id=? AND available_kobo>=?`).bind(Number(row.amount_kobo), now, vendorId, Number(row.amount_kobo))] : []),
+    ...(row.kind === 'Reversal' ? [db.prepare(`UPDATE financial_transactions SET status='Reversed',reversed_by_transaction_id=?,updated_at=? WHERE id=? AND status='Posted'`).bind(txId, now, row.source_id)] : []),
+    audit(db, actor, 'finance.adjustment_applied', 'financial_adjustment', id, {kind: row.kind, amountKobo: Number(row.amount_kobo), transactionId: txId}, requestId),
+  ];
+  const result = await db.batch(statements);
+  if (Number(result[0]?.meta?.changes || 0) !== 1) throw new HttpError(409, 'The adjustment was changed by another request.');
+  if (vendorId && Number(result[4]?.meta?.changes || 0) !== 1) throw new HttpError(409, 'The vendor balance changed by another request.');
+  return {adjustment: await getAdjustment(db, id), transactionId: txId};
+}
+
+export async function listAdjustments(db, params) {
+  const {page, limit, offset} = pagination(params);
+  const result = await db.prepare(`SELECT a.*,requested.display_name AS requested_by_name FROM financial_adjustments a JOIN staff_accounts requested ON requested.id=a.requested_by_staff_id ORDER BY a.created_at DESC LIMIT ? OFFSET ?`).bind(limit, offset).all();
+  return {page, limit, items: (result.results || []).map(row => ({id: row.id, kind: row.kind, sourceType: row.source_type, sourceId: row.source_id, amountKobo: Number(row.amount_kobo), reason: row.reason, status: row.status, requestedBy: row.requested_by_name, version: Number(row.version), createdAt: row.created_at}))};
+}
