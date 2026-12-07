@@ -99,6 +99,14 @@ export async function getAssignedDelivery(db, trackingNumber, staff) {
       occurred_at, created_at FROM shipment_delivery_issues WHERE shipment_id = ?
       ORDER BY occurred_at DESC, created_at DESC`).bind(row.id).all(),
   ]);
+  let payment = null;
+  try {
+    const order = await db.prepare(`SELECT payment_method,product_amount_kobo,delivery_fee_kobo,additional_charges_kobo,prepaid_amount_kobo,total_payable_kobo,amount_outstanding_kobo
+      FROM vendor_orders WHERE shipment_id=?`).bind(row.id).first();
+    if (order) payment = {method: order.payment_method, productAmountKobo:Number(order.product_amount_kobo), deliveryFeeKobo:Number(order.delivery_fee_kobo), additionalChargesKobo:Number(order.additional_charges_kobo), prepaidAmountKobo:Number(order.prepaid_amount_kobo), totalPayableKobo:Number(order.total_payable_kobo), amountOutstandingKobo:Number(order.amount_outstanding_kobo)};
+  } catch {
+    // Vendor migration is optional in older local stores; keep the staff projection usable.
+  }
   return {
     ...deliveryFromRow(row),
     history: (history.results || []).map(item => ({
@@ -116,6 +124,7 @@ export async function getAssignedDelivery(db, trackingNumber, staff) {
       occurredAt: item.occurred_at,
       createdAt: item.created_at,
     })),
+    payment,
   };
 }
 

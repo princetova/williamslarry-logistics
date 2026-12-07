@@ -5,7 +5,8 @@ export const STAFF_ROLES = Object.freeze(['Owner', 'Admin', 'Receptionist', 'Fie
 export const ROLE_PERMISSIONS = Object.freeze({
   Owner: Object.freeze([
     'staff.manage', 'audit.view', 'shipments.create', 'shipments.read.all',
-    'shipments.status.all', 'shipments.assign', 'stats.all',
+    'shipments.status.all', 'shipments.assign', 'stats.all', 'finance.view',
+    'finance.reconcile', 'finance.prepare', 'finance.approve',
   ]),
   Receptionist: Object.freeze([
     'shipments.create', 'shipments.read.all', 'shipments.status.all',
@@ -13,7 +14,8 @@ export const ROLE_PERMISSIONS = Object.freeze({
   ]),
   Admin: Object.freeze([
     'shipments.create', 'shipments.read.all', 'shipments.status.all',
-    'shipments.assign', 'stats.all',
+    'shipments.assign', 'stats.all', 'staff.manage.operational',
+    'finance.view', 'finance.reconcile', 'finance.prepare',
   ]),
   'Field Staff': Object.freeze([
     'shipments.read.assigned', 'shipments.status.assigned', 'stats.assigned',
@@ -65,6 +67,12 @@ export function hasPermission(staff, permission) {
 export function requirePermission(staff, permission) {
   if (!hasPermission(staff, permission)) {
     throw new HttpError(403, 'You do not have permission to perform this action.');
+  }
+}
+
+export function requireStaffManagement(staff) {
+  if (!hasPermission(staff, 'staff.manage') && !hasPermission(staff, 'staff.manage.operational')) {
+    throw new HttpError(403, 'You do not have permission to manage staff accounts.');
   }
 }
 

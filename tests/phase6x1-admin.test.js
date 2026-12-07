@@ -4,7 +4,7 @@ import {resolve} from 'node:path';
 import {readFileSync} from 'node:fs';
 import {LocalD1} from './helpers/local-d1.js';
 import {permissionsForRole, STAFF_ROLES} from '../functions/_lib/authorization.js';
-import {listStaffAccounts} from '../functions/_lib/staff.js';
+import {createStaffAccount, listStaffAccounts, updateStaffAccount} from '../functions/_lib/staff.js';
 
 const migrationNames = [
   '0001_create_shipment_tracking.sql',
@@ -15,7 +15,7 @@ const migrationNames = [
   '0006_operational_dispatch.sql',
   '0007_vendor_fulfilment_core.sql',
   '0008_add_operational_admin_role.sql',
-];
+].map(name => resolve('migrations', name));
 
 function seed(db, id, role) {
   const now = '2026-12-07T00:00:00.000Z';
@@ -31,7 +31,9 @@ test('migration 0008 preserves existing staff rows and permits the distinct Admi
   seed(db, 'reception', 'Receptionist');
   seed(db, 'admin', 'Admin');
   assert.deepEqual(STAFF_ROLES, ['Owner', 'Admin', 'Receptionist', 'Field Staff']);
-  assert.deepEqual(permissionsForRole('Admin'), permissionsForRole('Receptionist'));
+  assert.ok(permissionsForRole('Admin').includes('staff.manage.operational'));
+  assert.ok(permissionsForRole('Admin').includes('finance.prepare'));
+  assert.equal(permissionsForRole('Admin').includes('staff.manage'), false);
   const listed = await listStaffAccounts(db, new URLSearchParams('role=Admin'));
   assert.equal(listed.total, 1);
   assert.equal(listed.items[0].role, 'Admin');
@@ -53,4 +55,19 @@ test('migration 0008 preserves existing shipment foreign keys and immutable staf
   assert.equal(db.rows("SELECT assigned_staff_id FROM shipments WHERE id='shipment-1'")[0].assigned_staff_id, 'owner');
   assert.deepEqual(db.rows('PRAGMA foreign_key_check'), []);
   assert.throws(() => db.database.prepare("UPDATE staff_accounts SET access_subject='changed' WHERE id='owner'").run(), /immutable/);
+});
+
+test('operational Admins manage ordinary Field Staff but cannot elevate or manage Owners', async t => {
+  const db = new LocalD1(migrationNames);
+  t.after(() => db.close());
+  const admin = {id:'admin', subject:'subject-admin', email:'admin@example.test', role:'Admin'};
+  seed(db, 'admin', 'Admin');
+  const rider = await createStaffAccount(db, {accessSubject:'subject-rider', email:'rider@example.test', displayName:'Rider', role:'Field Staff'}, admin);
+  assert.equal(rider.role, 'Field Staff');
+  const updated = await updateStaffAccount(db, rider.id, {expectedVersion:1, active:false}, admin);
+  assert.equal(updated.active, false);
+  await assert.rejects(() => createStaffAccount(db, {accessSubject:'subject-reception', email:'reception@example.test', displayName:'Reception', role:'Receptionist'}, admin), /Operational Admins/);
+  seed(db, 'owner', 'Owner');
+  await assert.rejects(() => updateStaffAccount(db, 'owner', {expectedVersion:1, active:false}, admin), /Operational Admins/);
+  assert.equal(db.rows("SELECT COUNT(*) AS count FROM administrative_audit_records WHERE actor_role='Admin' AND action IN ('staff.created','staff.updated')")[0].count, 2);
 });

@@ -1,11 +1,11 @@
-import {requirePermission} from '../../../_lib/authorization.js';
+import {requireStaffManagement} from '../../../_lib/authorization.js';
 import {error, json, methodNotAllowed, readJson, responseForError} from '../../../_lib/http.js';
 import {requireShipmentsDatabase} from '../../../_lib/shipments.js';
 import {getStaffAccount, updateStaffAccount} from '../../../_lib/staff.js';
 
 export async function onRequestGet({env, params, data}) {
   try {
-    requirePermission(data.staff, 'staff.manage');
+    requireStaffManagement(data.staff);
     const account = await getStaffAccount(requireShipmentsDatabase(env), params.staffId);
     if (!account) return error(404, 'Staff account not found.');
     return json(200, {ok: true, staff: account});
