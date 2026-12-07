@@ -38,7 +38,7 @@ export async function protectAdminShell(context) {
     context.data.staff = await resolveStaffIdentity(
       requireShipmentsDatabase(context.env), context.data.admin,
     );
-    requireRole(context.data.staff, ['Owner', 'Receptionist']);
+    requireRole(context.data.staff, ['Owner', 'Admin', 'Receptionist']);
     if (!['GET', 'HEAD'].includes(context.request.method.toUpperCase())) {
       return secureAdminResponse(new Response(null, {status: 405, headers: {Allow: 'GET, HEAD'}}));
     }

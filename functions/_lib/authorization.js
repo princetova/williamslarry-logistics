@@ -1,6 +1,6 @@
 import {HttpError} from './http.js';
 
-export const STAFF_ROLES = Object.freeze(['Owner', 'Receptionist', 'Field Staff']);
+export const STAFF_ROLES = Object.freeze(['Owner', 'Admin', 'Receptionist', 'Field Staff']);
 
 export const ROLE_PERMISSIONS = Object.freeze({
   Owner: Object.freeze([
@@ -8,6 +8,10 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'shipments.status.all', 'shipments.assign', 'stats.all',
   ]),
   Receptionist: Object.freeze([
+    'shipments.create', 'shipments.read.all', 'shipments.status.all',
+    'shipments.assign', 'stats.all',
+  ]),
+  Admin: Object.freeze([
     'shipments.create', 'shipments.read.all', 'shipments.status.all',
     'shipments.assign', 'stats.all',
   ]),

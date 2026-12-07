@@ -1,6 +1,6 @@
 # WilliamsLarry Phase 4A: role-based authorization
 
-> Phase 4B supersedes the Field Staff portions of this contract: Field Staff now use `/staff` and `/api/staff/*`, while `/admin` and `/api/admin/*` are restricted to Owner and Receptionist roles.
+> Phase 4B supersedes the Field Staff portions of this contract: Field Staff now use `/staff` and `/api/staff/*`, while `/admin` and `/api/admin/*` are restricted to Owner, Admin and Receptionist roles.
 
 Phase 4A keeps Cloudflare Access as the identity provider and D1 as the authorization source of truth. Access proves who the person is; the `staff_accounts` row determines whether that identity is active and what it may do. The immutable Access `sub` claim is the account key. Email addresses are descriptive and are never used as authorization keys.
 
@@ -15,18 +15,18 @@ Unknown and deactivated staff fail closed with `403`. Missing Access or D1 confi
 
 ## Permission matrix
 
-| Capability | Owner | Receptionist | Field Staff |
+| Capability | Owner | Admin | Receptionist | Field Staff |
 | --- | --- | --- | --- |
-| Enter protected portal shell | Yes | Yes | Yes |
-| View own identity and permissions | Yes | Yes | Yes |
-| Register a shipment | Yes | Yes | No |
-| List/search shipments | All | All | Assigned only |
-| View private shipment details/history | All | All | Assigned only |
-| Update shipment status | All valid transitions | All valid transitions | Assigned only; cannot cancel |
-| Assign/reassign/unassign Field Staff | Yes | Yes | No |
-| View dashboard statistics | All shipments | All shipments | Assigned only |
-| Create, activate, deactivate or change staff roles | Yes | No | No |
-| View administrative audit records | Yes | No | No |
+| Enter protected portal shell | Yes | Yes | Yes | No |
+| View own identity and permissions | Yes | Yes | Yes | Yes |
+| Register a shipment | Yes | Yes | Yes | No |
+| List/search shipments | All | All | All | Assigned only |
+| View private shipment details/history | All | All | All | Assigned only |
+| Update shipment status | All valid transitions | All valid transitions | All valid transitions | Assigned only; cannot cancel |
+| Assign/reassign/unassign Field Staff | Yes | Yes | Yes | No |
+| View dashboard statistics | All shipments | All shipments | All shipments | Assigned only |
+| Create, activate, deactivate or change staff roles | Yes | No | No | No |
+| View administrative audit records | Yes | No | No | No |
 
 The final active Owner cannot be deactivated or demoted. Access subjects cannot be changed after account creation.
 
@@ -100,7 +100,7 @@ Returns `{page, limit, total, items}`. `limit` is capped at 100.
   "accessSubject": "immutable Cloudflare Access subject",
   "email": "staff@example.com",
   "displayName": "Staff Name",
-  "role": "Owner | Receptionist | Field Staff"
+    "role": "Owner | Admin | Receptionist | Field Staff"
 }
 ```
 
@@ -130,8 +130,8 @@ The Access subject is immutable. Stale versions and final-owner protection retur
 
 The existing shipment contract remains in `SHIPMENT_TRACKING_PHASE_3A.md`, with these authorization changes:
 
-- `GET /api/admin/shipments`: Owner/Receptionist receive all matching shipments; Field Staff receive only current assignments.
-- `POST /api/admin/shipments`: Owner/Receptionist only.
+- `GET /api/admin/shipments`: Owner/Admin/Receptionist receive all matching shipments; Field Staff receive only current assignments.
+- `POST /api/admin/shipments`: Owner/Admin/Receptionist only.
 - `GET /api/admin/shipments/{trackingNumber}`: Field Staff require current assignment.
 - `GET /api/admin/shipments/{trackingNumber}/history`: Field Staff require current assignment.
 - `POST /api/admin/shipments/{trackingNumber}/status`: Field Staff require current assignment and cannot transition to `Cancelled`.
@@ -153,7 +153,7 @@ Administrative shipment details now include:
 
 #### `POST /api/admin/shipments/{trackingNumber}/assignment`
 
-Owner or Receptionist only.
+Owner, Admin or Receptionist only.
 
 ```json
 {

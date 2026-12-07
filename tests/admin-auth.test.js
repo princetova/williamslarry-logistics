@@ -95,6 +95,23 @@ test('rejects unauthenticated administrative requests before a handler runs', as
   assert.equal(ctx.wasNextCalled(), false);
 });
 
+test('accepts an active operational Admin identity in the administrative namespace', async () => {
+  clearJwksCacheForTests();
+  const realFetch = globalThis.fetch;
+  const fixture = await signingFixture();
+  globalThis.fetch = async () => new Response(JSON.stringify({keys: [fixture.publicJwk]}));
+  try {
+    const ctx = context({token: fixture.token, env: {SHIPMENTS_DB: staffDatabase({role: 'Admin'})}});
+    const response = await adminMiddleware(ctx.value);
+    assert.equal(response.status, 204);
+    assert.equal(ctx.data.staff.role, 'Admin');
+    assert.equal(ctx.wasNextCalled(), true);
+  } finally {
+    globalThis.fetch = realFetch;
+    clearJwksCacheForTests();
+  }
+});
+
 test('fails closed when Access configuration is missing', async () => {
   const ctx = context({env: {CF_ACCESS_AUD: ''}});
   const response = await adminMiddleware(ctx.value);

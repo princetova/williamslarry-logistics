@@ -306,6 +306,11 @@ export async function listAuditRecords(db, searchParams) {
     clauses.push('actor_staff_id = ?');
     bindings.push(actorStaffId);
   }
+  const resourceId = optionalText(searchParams.get('resourceId'), 'Resource ID', 100);
+  if (resourceId) {
+    clauses.push('resource_id = ?');
+    bindings.push(resourceId);
+  }
   const from = optionalIsoDateTime(searchParams.get('from'), 'From');
   const to = optionalIsoDateTime(searchParams.get('to'), 'To', {endOfDay: true});
   validateDateRange(from, to);

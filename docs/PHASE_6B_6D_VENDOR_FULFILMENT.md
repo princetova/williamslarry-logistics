@@ -8,7 +8,7 @@ Set `VENDOR_PORTAL_ENABLED=true`, `VENDOR_AUTH_BASE_URL` to the approved HTTPS p
 
 ## API contract
 
-All vendor mutations require an active Better Auth vendor session, an active `vendor_members` row and an `Active` `vendor_accounts` row. Vendor list/detail responses are scoped to the member's vendor. Administrative routes use the existing Cloudflare Access middleware and Owner/Receptionist permissions.
+All vendor mutations require an active Better Auth vendor session, an active `vendor_members` row and an `Active` `vendor_accounts` row. Vendor list/detail responses are scoped to the member's vendor. Administrative routes use the existing Cloudflare Access middleware and Owner/Admin/Receptionist permissions; vendor account creation and lifecycle approval remain Owner-only.
 
 | Route | Method | Purpose |
 | --- | --- | --- |
@@ -21,13 +21,13 @@ All vendor mutations require an active Better Auth vendor session, an active `ve
 | `/api/vendor/orders/import/preview` | POST | Validate CSV, enforce size/row/header limits and return row-level errors. |
 | `/api/vendor/orders/import` | POST | Requires `confirm: true` and a unique `importKey`; records one import batch and prevents replay. |
 | `/api/order-confirmations/:token` | GET/POST | Safe no-store customer summary and explicit confirm/decline/reschedule action. Tokens are hashed, expiring and single-use. |
-| `/api/admin/vendors` | GET/POST | Owner/Receptionist list; Owner creates a pending vendor. |
+| `/api/admin/vendors` | GET/POST | Owner/Admin/Receptionist list; Owner creates a pending vendor. |
 | `/api/admin/vendors/:id/approve` | POST | Owner-only approval and one-time invitation generation. |
 | `/api/admin/vendors/:id/status` | POST | Owner-only versioned Approved/Active/Suspended transition. |
-| `/api/admin/vendor-orders` | GET | Owner/Receptionist confirmation-centre list. |
-| `/api/admin/vendor-orders/:id/confirmation` | POST | Owner/Receptionist approves charges and generates a manual WhatsApp click-to-chat message. It never claims delivery. |
+| `/api/admin/vendor-orders` | GET | Owner/Admin/Receptionist confirmation-centre list. |
+| `/api/admin/vendor-orders/:id/confirmation` | POST | Owner/Admin/Receptionist approves charges and generates a manual WhatsApp click-to-chat message. It never claims delivery. |
 | `/api/admin/vendor-orders/:id/communication` | POST | Record WhatsApp/call/note outcomes. |
-| `/api/admin/vendor-orders/:id/dispatch` | POST | Owner/Receptionist moves a confirmed order to Ready for dispatch with version protection. |
+| `/api/admin/vendor-orders/:id/dispatch` | POST | Owner/Admin/Receptionist moves a confirmed order to Ready for dispatch with version protection. |
 | `/api/admin/vendor-orders/:id/convert` | POST | Converts a ready order exactly once into the existing shipment and status-history engine. |
 
 Responses omit private customer addresses and contacts from the public confirmation projection. Confirmation pages use `no-store` and `no-referrer`; opening a link does not confirm an order.

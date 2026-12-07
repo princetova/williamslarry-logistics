@@ -14,7 +14,7 @@ Phase 4E–4F is the current branch base at `0ba7c331808f77b6029d8ba10348f576913
 - Customer Portal APIs and assets are same-origin and return no-store responses. `/customer/` is session- and email-verification-protected; `/customer/login/` is withheld until both configuration and the migration schema are ready.
 - The public Login selector always retains Admin, Staff and guest tracking. It adds Customer Portal only when the server readiness endpoint confirms auth configuration and the required customer schema.
 - Shipment ownership is linked only after email verification and a sender/receiver email match, or from a customer delivery request converted by authorized staff. Knowing a tracking reference alone never grants account access.
-- Enquiries are not shipments. The customer request remains pending company review until Owner/Receptionist acceptance and explicit shipment conversion.
+- Enquiries are not shipments. The customer request remains pending company review until Owner/Admin/Receptionist acceptance and explicit shipment conversion.
 
 ## Local database changes
 
@@ -51,11 +51,11 @@ Customer-auth endpoints are served by Better Auth under `/api/customer-auth/*` a
 | `GET /api/customer/notifications?limit=20&offset=0` | Account-scoped shipment and delivery-request notifications. |
 | `POST /api/customer/notifications/{id}/read` | Marks only the signed-in customer’s notification read. |
 
-Admin request review remains behind the existing Admin Access and server-side Owner/Receptionist permissions:
+Admin request review remains behind the existing Admin Access and server-side Owner/Admin/Receptionist permissions:
 
 | Endpoint | Contract |
 |---|---|
-| `GET /api/admin/customer-requests?status=Submitted&limit=20&offset=0` | Paged requests for review. Customer contacts are available only to authenticated Owner/Receptionist staff. |
+| `GET /api/admin/customer-requests?status=Submitted&limit=20&offset=0` | Paged requests for review. Customer contacts are available only to authenticated Owner/Admin/Receptionist staff. |
 | `POST /api/admin/customer-requests/{id}/status` | `{status:'Accepted'|'Declined',expectedVersion}`. Concurrency conflicts return 409. |
 | `POST /api/admin/customer-requests/{id}/convert` | `{expectedVersion,originPublic,destinationPublic,publicItemSummary,estimatedDeliveryDate,publicNote}`. Creates the shipment, initial status, assignment/audit linkage and customer account link atomically; only an accepted current request can convert. |
 

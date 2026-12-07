@@ -6,7 +6,7 @@ This document defines the existing backend contract available to the future Phas
 
 - All portal requests are same-origin and use the Cloudflare Access application session.
 - The administrative frontend must call only `/api/admin/*`.
-- Owner and Receptionist are the only roles accepted by the administrative middleware.
+- Owner, Admin and Receptionist are the roles accepted by the administrative middleware.
 - Field Staff use `/staff` and `/api/staff/*` and are rejected from the administrative namespace.
 - Do not store JWTs, customer records or administrative responses in `localStorage`, `sessionStorage`, IndexedDB or client-readable cookies.
 - Every API response uses `Cache-Control: no-store`.
@@ -44,15 +44,15 @@ Call this before rendering role-sensitive navigation.
 
 Navigation rules:
 
-| Portal section | Owner | Receptionist |
-| --- | --- | --- |
-| Overview | Show | Show |
-| Shipments | Show | Show |
-| Register shipment | Show | Show |
-| Dispatch Centre | Show | Show |
-| Delivery monitoring | Show | Show |
-| Staff Management | Show | Hide |
-| Audit Logs | Show | Hide |
+| Portal section | Owner | Admin | Receptionist |
+| --- | --- | --- | --- |
+| Overview | Show | Show | Show |
+| Shipments | Show | Show | Show |
+| Register shipment | Show | Show | Show |
+| Dispatch Centre | Show | Show | Show |
+| Delivery monitoring | Show | Show | Show |
+| Staff Management | Show | Hide | Hide |
+| Audit Logs | Show | Hide | Hide |
 
 The frontend hiding a section is only presentation. The server remains authoritative and returns `403` for unauthorized calls.
 
@@ -222,7 +222,7 @@ Only server-approved lifecycle transitions succeed. A successful update incremen
 
 `GET /api/admin/dispatch/workers?page=1&limit=25&q=name`
 
-Available to Owner and Receptionist. It returns only active Field Staff and intentionally omits email, Access subject and staff-management fields.
+Available to Owner, Admin and Receptionist. It returns only active Field Staff and intentionally omits email, Access subject and staff-management fields.
 
 ```json
 {
@@ -338,7 +338,7 @@ Issue responses never contain customer phone numbers, exact private addresses, s
 
 Issue reports remain append-only. Resolution creates a separate append-only record and an audit record atomically. A duplicate or concurrent resolution returns `409`; reload the issue before continuing. Reopening is not supported.
 
-Do not attempt to call `/api/staff/*` from the Admin Portal; the separate Access audience and D1 role checks intentionally reject Owner and Receptionist identities.
+Do not attempt to call `/api/staff/*` from the Admin Portal; the separate Access audience and D1 role checks intentionally reject Owner, Admin and Receptionist identities.
 
 ## 7. Staff Management — Owner only
 
@@ -355,7 +355,7 @@ Do not attempt to call `/api/staff/*` from the Admin Portal; the separate Access
   "accessSubject": "validated immutable Access subject",
   "email": "staff@example.com",
   "displayName": "Staff Name",
-  "role": "Owner | Receptionist | Field Staff"
+  "role": "Owner | Admin | Receptionist | Field Staff"
 }
 ```
 
@@ -408,4 +408,4 @@ Do not work around these boundaries client-side or weaken server authorization.
 
 ## Shared validation and pagination
 
-All Phase 4C.1 list/history endpoints return `page`, `limit`, `total` and `items`. `page` must be an integer from 1 to 10000; `limit` must be an integer from 1 to 100. Invalid pagination, filters, tracking references and date ranges return `422`. Administrative routes require the production admin hostname, configured Access audience, an active D1 staff identity, and an Owner or Receptionist role. Audit and Staff Management remain Owner only.
+All Phase 4C.1 list/history endpoints return `page`, `limit`, `total` and `items`. `page` must be an integer from 1 to 10000; `limit` must be an integer from 1 to 100. Invalid pagination, filters, tracking references and date ranges return `422`. Administrative routes require the production admin hostname, configured Access audience, an active D1 staff identity, and an Owner, Admin or Receptionist role. Audit and Staff Management remain Owner only.

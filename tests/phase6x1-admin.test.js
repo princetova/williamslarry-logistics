@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {resolve} from 'node:path';
+import {readFileSync} from 'node:fs';
+import {LocalD1} from './helpers/local-d1.js';
+import {permissionsForRole, STAFF_ROLES} from '../functions/_lib/authorization.js';
+import {listStaffAccounts} from '../functions/_lib/staff.js';
+
+const migrationNames = [
+  '0001_create_shipment_tracking.sql',
+  '0002_add_staff_authorization.sql',
+  '0003_add_dispatch_workflow.sql',
+  '0004_add_admin_portal_monitoring.sql',
+  '0005_customer_auth_portal.sql',
+  '0006_operational_dispatch.sql',
+  '0007_vendor_fulfilment_core.sql',
+  '0008_add_operational_admin_role.sql',
+];
+
+function seed(db, id, role) {
+  const now = '2026-12-07T00:00:00.000Z';
+  db.database.prepare(`INSERT INTO staff_accounts(
+    id,access_subject,email,display_name,role,active,version,created_at,updated_at,created_by_subject
+  ) VALUES(?,?,?,?,?,1,1,?,?,?)`).run(id, `subject-${id}`, `${id}@example.test`, `Synthetic ${role}`, role, now, now, 'seed');
+}
+
+test('migration 0008 preserves existing staff rows and permits the distinct Admin role', async t => {
+  const db = new LocalD1(migrationNames.map(name => resolve('migrations', name)));
+  t.after(() => db.close());
+  seed(db, 'owner', 'Owner');
+  seed(db, 'reception', 'Receptionist');
+  seed(db, 'admin', 'Admin');
+  assert.deepEqual(STAFF_ROLES, ['Owner', 'Admin', 'Receptionist', 'Field Staff']);
+  assert.deepEqual(permissionsForRole('Admin'), permissionsForRole('Receptionist'));
+  const listed = await listStaffAccounts(db, new URLSearchParams('role=Admin'));
+  assert.equal(listed.total, 1);
+  assert.equal(listed.items[0].role, 'Admin');
+  assert.equal(db.rows("SELECT COUNT(*) AS count FROM sqlite_master WHERE type='trigger' AND name IN ('staff_access_subject_prevent_update','staff_registration_number_prevent_update')")[0].count, 2);
+});
+
+test('migration 0008 preserves existing shipment foreign keys and immutable staff triggers', async t => {
+  const db = new LocalD1(migrationNames.slice(0, 7).map(name => resolve('migrations', name)));
+  t.after(() => db.close());
+  seed(db, 'owner', 'Owner');
+  db.database.prepare(`INSERT INTO shipments(
+    id,tracking_number,sender_name,sender_phone,receiver_name,receiver_phone,
+    origin_address,origin_public,destination_address,destination_public,
+    item_description,public_item_summary,current_status,version,created_at,updated_at,assigned_staff_id
+  ) VALUES('shipment-1','WL-26-000001','Sender','+2347000000001','Receiver','+2347000000002',
+    'Private origin','Umuahia','Private destination','Owerri','Parcel','Parcel','Registered',1,?,?,?)`)
+    .run('2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z', 'owner');
+  db.database.exec(readFileSync(resolve('migrations', '0008_add_operational_admin_role.sql'), 'utf8'));
+  assert.equal(db.rows("SELECT assigned_staff_id FROM shipments WHERE id='shipment-1'")[0].assigned_staff_id, 'owner');
+  assert.deepEqual(db.rows('PRAGMA foreign_key_check'), []);
+  assert.throws(() => db.database.prepare("UPDATE staff_accounts SET access_subject='changed' WHERE id='owner'").run(), /immutable/);
+});

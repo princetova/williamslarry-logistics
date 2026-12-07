@@ -10,7 +10,7 @@ export async function onRequest(context) {
     context.data.staff = await resolveStaffIdentity(
       requireShipmentsDatabase(context.env), context.data.admin,
     );
-    requireRole(context.data.staff, ['Owner', 'Receptionist']);
+    requireRole(context.data.staff, ['Owner', 'Admin', 'Receptionist']);
     return await context.next();
   } catch (caught) {
     return responseForError(caught, 'Administrative authentication');
