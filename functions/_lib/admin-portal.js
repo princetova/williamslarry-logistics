@@ -9,6 +9,15 @@ function escapeLike(value) {
   return value.replace(/[\\%_]/g, character => `\\${character}`);
 }
 
+async function hasStaffRegistrationColumn(db) {
+  try {
+    const result = await db.prepare('PRAGMA table_info(staff_accounts)').all();
+    return (result.results || []).some(column => column.name === 'registration_number');
+  } catch {
+    return false;
+  }
+}
+
 function issueFromRow(row) {
   if (!row) return null;
   return {
@@ -48,15 +57,23 @@ const issueSelect = `SELECT issues.id, issues.issue_type, issues.reported_by_sta
 export async function listDispatchWorkers(db, searchParams) {
   const {page, limit, offset} = parsePagination(searchParams);
   const query = optionalText(searchParams.get('q'), 'Search query', 100);
+  const registrationEnabled = await hasStaffRegistrationColumn(db);
   const bindings = [];
   let search = '';
   if (query) {
-    search = " AND staff.display_name LIKE ? ESCAPE '\\'";
-    bindings.push(`%${escapeLike(query)}%`);
+    const pattern = `%${escapeLike(query)}%`;
+    search = registrationEnabled
+      ? " AND (staff.display_name LIKE ? ESCAPE '\\' OR staff.registration_number LIKE ? ESCAPE '\\')"
+      : " AND staff.display_name LIKE ? ESCAPE '\\'";
+    bindings.push(pattern);
+    if (registrationEnabled) bindings.push(pattern);
   }
   const total = await db.prepare(`SELECT COUNT(*) AS count FROM staff_accounts staff
     WHERE staff.role = 'Field Staff' AND staff.active = 1${search}`).bind(...bindings).first();
+  const registrationSelect = registrationEnabled ? 'staff.registration_number' : 'NULL';
+  const registrationGroup = registrationEnabled ? ', staff.registration_number' : '';
   const result = await db.prepare(`SELECT staff.id, staff.display_name,
+    ${registrationSelect} AS registration_number,
     SUM(CASE WHEN shipments.id IS NOT NULL AND shipments.current_status NOT IN ('Delivered', 'Cancelled', 'Returned') THEN 1 ELSE 0 END) AS active_assigned,
     SUM(CASE WHEN shipments.id IS NOT NULL AND shipments.current_status NOT IN ('Delivered', 'Cancelled', 'Returned')
       AND shipments.assignment_acknowledged_at IS NULL THEN 1 ELSE 0 END) AS pending_acknowledgements,
@@ -64,20 +81,24 @@ export async function listDispatchWorkers(db, searchParams) {
     FROM staff_accounts staff
     LEFT JOIN shipments ON shipments.assigned_staff_id = staff.id
     WHERE staff.role = 'Field Staff' AND staff.active = 1${search}
-    GROUP BY staff.id, staff.display_name
+    GROUP BY staff.id, staff.display_name${registrationGroup}
     ORDER BY staff.display_name ASC LIMIT ? OFFSET ?`)
     .bind(...bindings, limit, offset).all();
   return {
     page, limit, total: Number(total?.count || 0),
-    items: (result.results || []).map(row => ({
-      id: row.id,
-      displayName: row.display_name,
-      workload: {
-        activeAssigned: Number(row.active_assigned || 0),
-        pendingAcknowledgements: Number(row.pending_acknowledgements || 0),
-        delayed: Number(row.delayed || 0),
-      },
-    })),
+    items: (result.results || []).map(row => {
+      const item = {
+        id: row.id,
+        displayName: row.display_name,
+        workload: {
+          activeAssigned: Number(row.active_assigned || 0),
+          pendingAcknowledgements: Number(row.pending_acknowledgements || 0),
+          delayed: Number(row.delayed || 0),
+        },
+      };
+      if (row.registration_number) item.registrationNumber = row.registration_number;
+      return item;
+    }),
   };
 }
 

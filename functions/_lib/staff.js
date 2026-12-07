@@ -29,7 +29,7 @@ function role(value) {
 
 function accountFromRow(row) {
   if (!row) return null;
-  return {
+  const account = {
     id: row.id,
     accessSubject: row.access_subject,
     email: row.email,
@@ -41,6 +41,38 @@ function accountFromRow(row) {
     updatedAt: row.updated_at,
     deactivatedAt: row.deactivated_at,
   };
+  if (row.registration_number) account.registrationNumber = row.registration_number;
+  return account;
+}
+
+async function hasStaffRegistrationColumn(db) {
+  try {
+    const result = await db.prepare('PRAGMA table_info(staff_accounts)').all();
+    return (result.results || []).some(column => column.name === 'registration_number');
+  } catch {
+    return false;
+  }
+}
+
+function lagosYear(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-NG', {
+    timeZone: 'Africa/Lagos', year: 'numeric',
+  }).formatToParts(now);
+  return Number(parts.find(part => part.type === 'year')?.value);
+}
+
+async function allocateRegistrationNumber(db) {
+  const year = lagosYear();
+  const row = await db.prepare(`INSERT INTO staff_registration_sequences(year, next_number)
+    VALUES (?, 1)
+    ON CONFLICT(year) DO UPDATE SET next_number = next_number + 1
+      WHERE next_number < 999
+    RETURNING next_number AS assigned_number`).bind(year).first();
+  const number = Number(row?.assigned_number);
+  if (!Number.isInteger(number) || number < 1 || number > 999) {
+    throw new HttpError(409, 'The annual staff registration sequence is full.');
+  }
+  return `WI/LA/${String(year).slice(-2)}/${String(number).padStart(3, '0')}`;
 }
 
 function auditActor(actor) {
@@ -67,11 +99,15 @@ export async function listStaffAccounts(db, searchParams) {
     bindings.push(active === 'true' ? 1 : 0);
   }
   const query = searchParams.get('q')?.trim();
+  const registrationEnabled = await hasStaffRegistrationColumn(db);
   if (query) {
     if ([...query].length > 100) throw new HttpError(422, 'Search query is too long.');
-    clauses.push("(display_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')");
+    clauses.push(registrationEnabled
+      ? "(display_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR registration_number LIKE ? ESCAPE '\\')"
+      : "(display_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')");
     bindings.push(`%${query.replace(/[\\%_]/g, value => `\\${value}`)}%`);
     bindings.push(bindings.at(-1));
+    if (registrationEnabled) bindings.push(bindings.at(-1));
   }
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const total = await db.prepare(`SELECT COUNT(*) AS count FROM staff_accounts ${where}`)
@@ -101,22 +137,33 @@ export async function createStaffAccount(db, input, actor, options = {}) {
     role: role(input.role),
   };
   const id = crypto.randomUUID();
+  const registrationNumber = await hasStaffRegistrationColumn(db)
+    ? await allocateRegistrationNumber(db)
+    : null;
   const auditId = crypto.randomUUID();
   const now = new Date().toISOString();
   try {
-    await db.batch([
-      db.prepare(`INSERT INTO staff_accounts (
+    const staffInsert = registrationNumber
+      ? db.prepare(`INSERT INTO staff_accounts (
+        id, access_subject, email, display_name, role, active, version,
+        created_at, updated_at, created_by_subject, registration_number
+      ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`)
+        .bind(id, values.accessSubject, values.email, values.displayName, values.role,
+          now, now, identity.subject, registrationNumber)
+      : db.prepare(`INSERT INTO staff_accounts (
         id, access_subject, email, display_name, role, active, version,
         created_at, updated_at, created_by_subject
       ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?)`)
         .bind(id, values.accessSubject, values.email, values.displayName, values.role,
-          now, now, identity.subject),
+          now, now, identity.subject);
+    await db.batch([
+      staffInsert,
       db.prepare(`INSERT INTO administrative_audit_records (
         id, actor_subject, actor_email, actor_staff_id, actor_role, action,
         resource_type, resource_id, request_id, details_json, created_at
       ) VALUES (?, ?, ?, ?, ?, 'staff.created', 'staff', ?, ?, ?, ?)`)
         .bind(auditId, identity.subject, identity.email, identity.id, identity.role, id,
-          options.requestId || null, JSON.stringify({role: values.role, active: true}), now),
+          options.requestId || null, JSON.stringify({role: values.role, active: true, registrationNumber}), now),
     ]);
   } catch (caught) {
     if (/unique/i.test(String(caught?.message))) {

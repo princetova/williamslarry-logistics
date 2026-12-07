@@ -1,3 +1,5 @@
+import {createGuestRequest, hasGuestRequestTable, recordGuestNotificationResult} from '../_lib/guest-requests.js';
+
 /**
  * WilliamsLarry Logistics — Cloudflare Pages enquiry endpoint.
  * URL: POST /api/enquiry
@@ -202,7 +204,7 @@ async function digest(input) {
 }
 
 /** Cloudflare Pages Functions entry point, POST only. */
-export async function onRequestPost({request, env}) {
+export async function onRequestPost({request, env, customerRequest = false}) {
   if (!env.ENQUIRY_KV) return error(503, 'Enquiries are temporarily unavailable. Please contact us on WhatsApp.');
 
   // Same-origin form only. Not a replacement for additional bot controls.
@@ -264,10 +266,36 @@ export async function onRequestPost({request, env}) {
   }
 
   const reference = `WL-${crypto.randomUUID().replace(/-/g,'').slice(0,10).toUpperCase()}`;
+  let durableRequest = null;
+  if (env.SHIPMENTS_DB && !customerRequest && await hasGuestRequestTable(env.SHIPMENTS_DB)) {
+    try {
+      durableRequest = await createGuestRequest(env.SHIPMENTS_DB, fields, reference, fingerprint);
+      if (!durableRequest.created) {
+        return json(200, {
+          ok: true,
+          message: 'This enquiry was already submitted. Please check with our team before resending.',
+          reference: durableRequest.request.requestReference,
+          channels: durableRequest.request.channels,
+        });
+      }
+    } catch {
+      console.error('WilliamsLarry guest enquiry persistence unavailable');
+      return error(503, 'Enquiries are temporarily unavailable. Please contact us on WhatsApp.');
+    }
+  }
   const [email, whatsapp] = await Promise.all([
     sendEmail(env,fields,reference), sendWhatsApp(env,fields,reference),
   ]);
   const channels = {email,whatsapp};
+  if (durableRequest?.request?.id) {
+    try {
+      await recordGuestNotificationResult(env.SHIPMENTS_DB, durableRequest.request.id, channels);
+    } catch {
+      // Provider acceptance remains authoritative for the customer response;
+      // the failed ledger update is safe to reconcile from the admin queue.
+      console.error('WilliamsLarry guest enquiry status persistence unavailable');
+    }
+  }
   if (email !== 'accepted' && whatsapp !== 'accepted') {
     return error(email === 'not_configured' && whatsapp === 'not_configured' ? 503 : 502, resultMessage(channels));
   }

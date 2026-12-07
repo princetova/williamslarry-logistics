@@ -40,7 +40,7 @@ export async function onRequestPost({request, env, data, waitUntil}) {
     const notification = await submitEnquiry({request: new Request(request.url.replace('/api/customer/requests', '/api/enquiry'), {
       method: 'POST', headers: new Headers({origin: new URL(request.url).origin, 'content-type': 'application/json', 'CF-Connecting-IP': request.headers.get('CF-Connecting-IP') || ''}),
       body: JSON.stringify(payload),
-    }), env, waitUntil});
+    }), env, waitUntil, customerRequest: true});
     const body = await notification.json().catch(() => null);
     if (!notification.ok || body?.ok !== true || body?.channels?.email !== 'accepted' || !/^WL-[A-F0-9]{10}$/.test(body.reference || '')) {
       const now = new Date().toISOString();

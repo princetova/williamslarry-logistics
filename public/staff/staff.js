@@ -553,6 +553,11 @@
       const label = payload.staff.displayName || 'Field Staff';
       $('#worker-name').textContent = label;
       $('#worker-role').textContent = payload.staff.role || 'Field Staff';
+      const registration = $('#worker-registration');
+      if (registration && payload.staff.registrationNumber) {
+        registration.textContent = payload.staff.registrationNumber;
+        registration.hidden = false;
+      }
       $('#worker-mark').textContent = label.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
       $('#access-state').hidden = true;
       $('#app').hidden = false;

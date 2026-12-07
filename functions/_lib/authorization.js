@@ -38,6 +38,14 @@ export async function resolveStaffIdentity(db, accessIdentity) {
     .bind(accessIdentity.subject).first();
   if (!row) throw new HttpError(403, 'This staff identity has not been activated.');
   const staff = staffFromRow(row);
+  try {
+    const registration = await db.prepare('SELECT registration_number FROM staff_accounts WHERE id = ?')
+      .bind(staff.id).first();
+    staff.registrationNumber = registration?.registration_number || null;
+  } catch {
+    // The additive registration migration may not exist in older local stores.
+    staff.registrationNumber = null;
+  }
   if (!staff.active) throw new HttpError(403, 'This staff account is deactivated.');
   return staff;
 }
@@ -86,6 +94,7 @@ export function publicStaff(staff) {
     id: staff.id,
     email: staff.email,
     displayName: staff.displayName,
+    registrationNumber: staff.registrationNumber || null,
     role: staff.role,
     active: staff.active,
     version: staff.version,
