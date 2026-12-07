@@ -37,6 +37,7 @@ a{color:inherit}
 .eyebrow{margin:0;color:#71b4ff;font-size:10px;line-height:1.3;font-weight:850;letter-spacing:.15em;text-transform:uppercase}
 .access-card h1{margin:14px 0 8px;font-size:clamp(25px,7vw,34px);line-height:1.12;letter-spacing:-.04em}
 .access-card p{margin:0;color:var(--staff-muted);line-height:1.65}
+.registration-identification{display:grid;gap:10px;margin-top:22px}.registration-identification label{color:#dce1e9;font-size:12px;font-weight:720}.registration-identification .button{margin-top:4px}.registration-identification .form-message{min-height:18px}
 .access-card .button{margin-top:24px}
 .support-link{justify-self:center;color:var(--staff-muted);font-size:13px;text-underline-offset:4px}
 .app-shell{min-height:100svh;display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;padding:16px;max-width:1760px;margin:auto}
