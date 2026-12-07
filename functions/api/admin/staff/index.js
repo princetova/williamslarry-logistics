@@ -1,11 +1,11 @@
-import {requirePermission} from '../../../_lib/authorization.js';
+import {requireStaffManagement} from '../../../_lib/authorization.js';
 import {json, methodNotAllowed, readJson, responseForError} from '../../../_lib/http.js';
 import {requireShipmentsDatabase} from '../../../_lib/shipments.js';
 import {createStaffAccount, listStaffAccounts} from '../../../_lib/staff.js';
 
 export async function onRequestGet({request, env, data}) {
   try {
-    requirePermission(data.staff, 'staff.manage');
+    requireStaffManagement(data.staff);
     const result = await listStaffAccounts(
       requireShipmentsDatabase(env), new URL(request.url).searchParams,
     );
