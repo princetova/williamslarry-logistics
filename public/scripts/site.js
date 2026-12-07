@@ -100,6 +100,10 @@
       addPortalOption({href: '/customer/', title: 'Customer Portal', description: 'Your delivery requests and shipment updates'}, portalPanel.querySelector('.portal-guest-option'));
     })
     .catch(() => {});
+  fetch('/api/vendor-portal/status', {credentials: 'same-origin', headers: {accept: 'application/json'}})
+    .then(response => response.ok ? response.json() : null)
+    .then(status => { if (status?.available) addPortalOption({href: '/vendor/', title: 'Vendor Portal', description: 'Submit and monitor approved fulfilment orders'}, portalPanel.querySelector('.portal-guest-option')); })
+    .catch(() => {});
   portalSelector.append(portalToggle, portalPanel);
   menu.insertBefore(portalSelector, $('.nav-mobile-cta', menu));
 
