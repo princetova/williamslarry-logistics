@@ -126,4 +126,8 @@
   window.addEventListener('focus', refresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   refresh();
+  const notificationScript = document.createElement('script');
+  notificationScript.src = '/scripts/portal-notifications.js';
+  notificationScript.defer = true;
+  document.head.append(notificationScript);
 })();
