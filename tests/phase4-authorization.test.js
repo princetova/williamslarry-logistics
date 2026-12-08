@@ -119,6 +119,10 @@ test('only owners can create staff accounts and creation is audited without stor
   assert.equal(audit[0].actor_role, 'Owner');
   assert.equal(JSON.stringify(audit[0]).includes('access-field-2'), false);
   await assert.rejects(createStaffAccount(db, {...input, accessSubject: 'different'}, owner), caught => caught.status === 409);
+  await assert.rejects(
+    createStaffAccount(db, {...input, accessSubject: 'owner-candidate', email: 'owner-candidate@example.test', role: 'Owner'}, owner),
+    caught => caught.status === 403 && /separately reviewed bootstrap/.test(caught.message),
+  );
 });
 
 test('staff activation and role changes use optimistic concurrency and preserve a final active owner', async t => {
