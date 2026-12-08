@@ -5,6 +5,16 @@ import {parsePagination} from './query.js';
 const METHODS = new Set(['Prepaid', 'Cash on delivery', 'Bank transfer on delivery']);
 const OUTCOMES = new Set(['Declared', 'Verified', 'Failed', 'Partial']);
 
+export function financialOperationsEnabled(env) {
+  return String(env?.FINANCIAL_OPERATIONS_ENABLED || '').trim().toLowerCase() === 'true';
+}
+
+export function requireFinancialOperationsEnabled(env) {
+  if (!financialOperationsEnabled(env)) {
+    throw new HttpError(503, 'Financial operations are disabled pending authenticated business acceptance.');
+  }
+}
+
 export async function financialLedgerReady(db) {
   const exists = async table => (await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(table).first())?.name === table;
   return exists('payment_collections') && exists('vendor_settlements');
@@ -164,10 +174,16 @@ export async function prepareSettlement(db,input,actor,requestId=null){
   ]); const created=await getSettlement(db,id); if(!created) throw new HttpError(409,'The vendor balance changed by another request.'); return {created:true,settlement:created};
 }
 
-export async function getSettlement(db,id){const row=await db.prepare('SELECT * FROM vendor_settlements WHERE id=?').bind(id).first(); return row?{id:row.id,vendorId:row.vendor_id,amountKobo:Number(row.amount_kobo),status:row.status,preparedByStaffId:row.prepared_by_staff_id,approvedByStaffId:row.approved_by_staff_id,transferReference:row.transfer_reference,transferEvidence:row.transfer_evidence,version:Number(row.version),createdAt:row.created_at,updatedAt:row.updated_at}:null;}
+export async function getSettlement(db,id){const row=await db.prepare('SELECT * FROM vendor_settlements WHERE id=?').bind(id).first(); return row?{id:row.id,vendorId:row.vendor_id,amountKobo:Number(row.amount_kobo),status:row.status,preparedByStaffId:row.prepared_by_staff_id,approvedByStaffId:row.approved_by_staff_id,approvedByExecutiveId:row.approved_by_executive_id||null,transferReference:row.transfer_reference,transferEvidence:row.transfer_evidence,version:Number(row.version),createdAt:row.created_at,updatedAt:row.updated_at}:null;}
 
 export async function approveSettlement(db,id,expectedVersion,actor,requestId=null){
-  actorOf(actor); const row=await db.prepare('SELECT * FROM vendor_settlements WHERE id=?').bind(id).first(); if(!row)throw new HttpError(404,'Settlement not found.'); if(row.prepared_by_staff_id===actor.id)throw new HttpError(403,'A settlement maker cannot approve their own settlement.'); requireRole(actor,['Owner']); requirePermission(actor,'finance.approve'); const version=Number(expectedVersion); if(!Number.isInteger(version)||version<1)throw new HttpError(422,'expectedVersion must be a positive integer.'); const now=new Date().toISOString(); const result=await db.batch([db.prepare(`UPDATE vendor_settlements SET status='Approved',approved_by_staff_id=?,approved_at=?,version=version+1,updated_at=? WHERE id=? AND status='Awaiting approval' AND version=?`).bind(actor.id,now,now,id,version),audit(db,actor,'finance.settlement_approved','vendor_settlement',id,{amountKobo:Number(row.amount_kobo)},requestId)]); if(Number(result[0]?.meta?.changes||0)!==1)throw new HttpError(409,'The settlement was changed by another request.'); return {settlement:await getSettlement(db,id)};
+  actorOf(actor); const row=await db.prepare('SELECT * FROM vendor_settlements WHERE id=?').bind(id).first(); if(!row)throw new HttpError(404,'Settlement not found.');
+  if (actor.role === 'CEO') {
+    if (actor.kind !== 'executive') throw new HttpError(403, 'Only the verified executive identity may approve settlements.');
+  } else {
+    throw new HttpError(403, 'Settlement approval is reserved for the verified C.E.O. authority.');
+  }
+  const version=Number(expectedVersion); if(!Number.isInteger(version)||version<1)throw new HttpError(422,'expectedVersion must be a positive integer.'); const now=new Date().toISOString(); const result=await db.batch([db.prepare(`UPDATE vendor_settlements SET status='Approved',approved_by_staff_id=NULL,approved_by_executive_id=?,approved_at=?,version=version+1,updated_at=? WHERE id=? AND status='Awaiting approval' AND version=?`).bind(actor.id,now,now,id,version),audit(db,actor,'finance.settlement_approved','vendor_settlement',id,{amountKobo:Number(row.amount_kobo)},requestId)]); if(Number(result[0]?.meta?.changes||0)!==1)throw new HttpError(409,'The settlement was changed by another request.'); return {settlement:await getSettlement(db,id)};
 }
 
 export async function recordSettlementTransfer(db,id,input,actor,requestId=null){
@@ -190,21 +206,22 @@ export async function getFinancialOverview(db, {from = null, to = null, vendorId
 
 export async function listCollections(db, params){const {page,limit,offset}=pagination(params); const r=await db.prepare(`SELECT c.id,c.vendor_order_id,c.amount_collected_kobo,c.payment_method,c.payment_reference,c.outcome,c.collected_at,c.verified_at,c.version,o.order_reference,v.business_name,s.tracking_number,staff.display_name AS rider_name FROM payment_collections c JOIN vendor_orders o ON o.id=c.vendor_order_id JOIN vendor_accounts v ON v.id=o.vendor_id LEFT JOIN shipments s ON s.id=c.shipment_id LEFT JOIN staff_accounts staff ON staff.id=c.rider_staff_id ORDER BY c.created_at DESC LIMIT ? OFFSET ?`).bind(limit,offset).all(); return {page,limit,items:(r.results||[]).map(x=>({id:x.id,vendorOrderId:x.vendor_order_id,orderReference:x.order_reference,vendorName:x.business_name,trackingNumber:x.tracking_number||null,amountCollectedKobo:Number(x.amount_collected_kobo),paymentMethod:x.payment_method,paymentReference:x.payment_reference,outcome:x.outcome,collectedAt:x.collected_at,verifiedAt:x.verified_at,riderName:x.rider_name,version:Number(x.version)}))};}
 export async function listRemittances(db, params){const {page,limit,offset}=pagination(params); const r=await db.prepare(`SELECT r.*,s.display_name AS rider_name FROM rider_remittances r JOIN staff_accounts s ON s.id=r.rider_staff_id ORDER BY r.created_at DESC LIMIT ? OFFSET ?`).bind(limit,offset).all(); return {page,limit,items:(r.results||[]).map(x=>({id:x.id,riderStaffId:x.rider_staff_id,riderName:x.rider_name,amountKobo:Number(x.amount_kobo),status:x.status,reference:x.remittance_reference,version:Number(x.version),createdAt:x.created_at}))};}
-export async function listSettlements(db, params){const {page,limit,offset}=pagination(params); const r=await db.prepare(`SELECT s.*,v.business_name FROM vendor_settlements s JOIN vendor_accounts v ON v.id=s.vendor_id ORDER BY s.created_at DESC LIMIT ? OFFSET ?`).bind(limit,offset).all(); return {page,limit,items:(r.results||[]).map(x=>({id:x.id,vendorId:x.vendor_id,vendorName:x.business_name,amountKobo:Number(x.amount_kobo),status:x.status,preparedByStaffId:x.prepared_by_staff_id,approvedByStaffId:x.approved_by_staff_id,version:Number(x.version),createdAt:x.created_at}))};}
+export async function listSettlements(db, params){const {page,limit,offset}=pagination(params); const r=await db.prepare(`SELECT s.*,v.business_name FROM vendor_settlements s JOIN vendor_accounts v ON v.id=s.vendor_id ORDER BY s.created_at DESC LIMIT ? OFFSET ?`).bind(limit,offset).all(); return {page,limit,items:(r.results||[]).map(x=>({id:x.id,vendorId:x.vendor_id,vendorName:x.business_name,amountKobo:Number(x.amount_kobo),status:x.status,preparedByStaffId:x.prepared_by_staff_id,approvedByStaffId:x.approved_by_staff_id,approvedByExecutiveId:x.approved_by_executive_id||null,version:Number(x.version),createdAt:x.created_at}))};}
 
 const ADJUSTMENT_KINDS = new Set(['Refund', 'Adjustment', 'Reversal']);
 const ADJUSTMENT_SOURCES = new Set(['vendor_order', 'payment_collection', 'financial_transaction']);
 
 export async function getAdjustment(db, id) {
-  const row = await db.prepare(`SELECT a.*,requested.display_name AS requested_by_name,approved.display_name AS approved_by_name,applied.display_name AS applied_by_name
+  const row = await db.prepare(`SELECT a.*,requested.display_name AS requested_by_name,approved.display_name AS approved_by_name,approved_exec.display_name AS approved_exec_name,applied.display_name AS applied_by_name
     FROM financial_adjustments a JOIN staff_accounts requested ON requested.id=a.requested_by_staff_id
     LEFT JOIN staff_accounts approved ON approved.id=a.approved_by_staff_id
+    LEFT JOIN executive_identities approved_exec ON approved_exec.id=a.approved_by_executive_id
     LEFT JOIN staff_accounts applied ON applied.id=a.applied_by_staff_id WHERE a.id=?`).bind(id).first();
   return row ? {
     id: row.id, kind: row.kind, sourceType: row.source_type, sourceId: row.source_id,
     amountKobo: Number(row.amount_kobo), reason: row.reason, status: row.status,
     requestedBy: {id: row.requested_by_staff_id, displayName: row.requested_by_name},
-    approvedBy: row.approved_by_staff_id ? {id: row.approved_by_staff_id, displayName: row.approved_by_name} : null,
+    approvedBy: row.approved_by_staff_id ? {id: row.approved_by_staff_id, displayName: row.approved_by_name, kind:'staff'} : row.approved_by_executive_id ? {id: row.approved_by_executive_id, displayName: row.approved_exec_name, kind:'executive'} : null,
     appliedBy: row.applied_by_staff_id ? {id: row.applied_by_staff_id, displayName: row.applied_by_name} : null,
     version: Number(row.version), createdAt: row.created_at, updatedAt: row.updated_at,
   } : null;
@@ -246,12 +263,11 @@ export async function approveAdjustment(db, id, expectedVersion, actor, requestI
   actorOf(actor);
   const row = await db.prepare('SELECT * FROM financial_adjustments WHERE id=?').bind(id).first();
   if (!row) throw new HttpError(404, 'Adjustment not found.');
-  if (row.requested_by_staff_id === actor.id) throw new HttpError(403, 'An adjustment maker cannot approve their own request.');
-  requireRole(actor, ['Owner']); requirePermission(actor, 'finance.approve');
+  if (actor.role !== 'CEO' || actor.kind !== 'executive') throw new HttpError(403, 'Financial adjustment approval is reserved for the verified C.E.O. authority.');
   const version = Number(expectedVersion); if (!Number.isInteger(version) || version < 1) throw new HttpError(422, 'expectedVersion must be a positive integer.');
   const now = new Date().toISOString();
   const result = await db.batch([
-    db.prepare(`UPDATE financial_adjustments SET status='Approved',approved_by_staff_id=?,version=version+1,updated_at=? WHERE id=? AND status='Requested' AND version=?`).bind(actor.id, now, id, version),
+    db.prepare(`UPDATE financial_adjustments SET status='Approved',approved_by_staff_id=NULL,approved_by_executive_id=?,version=version+1,updated_at=? WHERE id=? AND status='Requested' AND version=?`).bind(actor.id, now, id, version),
     audit(db, actor, 'finance.adjustment_approved', 'financial_adjustment', id, {amountKobo: Number(row.amount_kobo), kind: row.kind}, requestId),
   ]);
   if (Number(result[0]?.meta?.changes || 0) !== 1) throw new HttpError(409, 'The adjustment was changed by another request.');

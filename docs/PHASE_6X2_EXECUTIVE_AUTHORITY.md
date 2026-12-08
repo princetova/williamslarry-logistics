@@ -19,10 +19,20 @@ must never be guessed or replaced with an email address. After the JWT subject
 is verified, the Owner-only staff workflow or an explicitly reviewed bootstrap
 operation may insert the single row and audit it.
 
-The current Owner (`princetova2009@gmail.com`) remains unchanged and keeps the
-existing administrative and financial permissions. Final financial approval is
-therefore still Owner-gated on this branch; changing that boundary requires a
-separate authority decision and review before production deployment.
+The approved authority boundary is now explicit locally:
+
+- The C.E.O. identity receives executive oversight and the only settlement and
+  financial-adjustment approval endpoints (`/api/ceo/financial/*`).
+- The Technical Owner retains staff management, operational administration,
+  financial reporting, reconciliation and preparation, but no longer has the
+  `finance.approve` permission and cannot approve a settlement or adjustment.
+- The financial mutation middleware is fail-closed unless
+  `FINANCIAL_OPERATIONS_ENABLED=true`; production remains disabled until the
+  authenticated business acceptance is complete.
+
+Approval rows reference `executive_identities` separately from
+`staff_accounts`, so a technical Owner cannot impersonate or silently replace
+the C.E.O. authority.
 
 No production migration, account, Access-policy change or portal enablement is
 included in this checkpoint.

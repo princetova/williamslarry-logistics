@@ -6,7 +6,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
   Owner: Object.freeze([
     'staff.manage', 'audit.view', 'shipments.create', 'shipments.read.all',
     'shipments.status.all', 'shipments.assign', 'stats.all', 'finance.view',
-    'finance.reconcile', 'finance.prepare', 'finance.approve',
+    'finance.reconcile', 'finance.prepare',
   ]),
   Receptionist: Object.freeze([
     'shipments.create', 'shipments.read.all', 'shipments.status.all',

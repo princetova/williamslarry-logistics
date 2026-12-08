@@ -23,6 +23,13 @@ CREATE UNIQUE INDEX idx_executive_identities_email_unique
 CREATE INDEX idx_executive_identities_active
   ON executive_identities(active, updated_at DESC);
 
+-- Executive approval references are separate from technical staff identities.
+-- They remain nullable until a verified C.E.O. subject is provisioned.
+ALTER TABLE vendor_settlements
+  ADD COLUMN approved_by_executive_id TEXT REFERENCES executive_identities(id) ON DELETE RESTRICT;
+ALTER TABLE financial_adjustments
+  ADD COLUMN approved_by_executive_id TEXT REFERENCES executive_identities(id) ON DELETE RESTRICT;
+
 CREATE TRIGGER executive_access_subject_prevent_update
 BEFORE UPDATE OF access_subject ON executive_identities
 BEGIN

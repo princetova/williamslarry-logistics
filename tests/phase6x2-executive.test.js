@@ -5,6 +5,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {LocalD1} from './helpers/local-d1.js';
 import {resolveCeoIdentity} from '../functions/_lib/ceo-auth.js';
+import {financialOperationsEnabled, requireFinancialOperationsEnabled} from '../functions/_lib/finance.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)), 'migrations');
 const migrations = readdirSync(root).filter(name => /^\d{4}_.*\.sql$/.test(name)).sort().map(name => resolve(root, name));
@@ -38,4 +39,11 @@ test('executive identity subject and row cannot be deleted or reassigned', async
   const db = new LocalD1(migrations); t.after(() => db.close()); seedExecutive(db);
   assert.throws(() => db.database.prepare('UPDATE executive_identities SET access_subject=? WHERE id=?').run('other', 'exec-1'), /immutable/);
   assert.throws(() => db.database.prepare('DELETE FROM executive_identities WHERE id=?').run('exec-1'), /not deletable/);
+});
+
+test('financial operations remain fail-closed until explicitly enabled', () => {
+  assert.equal(financialOperationsEnabled({}), false);
+  assert.equal(financialOperationsEnabled({FINANCIAL_OPERATIONS_ENABLED: 'TRUE'}), true);
+  assert.throws(() => requireFinancialOperationsEnabled({}), /disabled pending authenticated business acceptance/);
+  assert.doesNotThrow(() => requireFinancialOperationsEnabled({FINANCIAL_OPERATIONS_ENABLED: 'true'}));
 });
