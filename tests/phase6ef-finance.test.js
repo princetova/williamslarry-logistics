@@ -3,6 +3,8 @@ import {test} from 'node:test';
 import {resolve} from 'node:path';
 import {LocalD1} from './helpers/local-d1.js';
 import {recordCollection, verifyCollection, createRemittance, verifyRemittance, prepareSettlement, approveSettlement, recordSettlementTransfer, getFinancialOverview, requestAdjustment, approveAdjustment, applyAdjustment} from '../functions/_lib/finance.js';
+import {updateShipmentStatus} from '../functions/_lib/shipments.js';
+import {reportDeliveryIssue} from '../functions/_lib/dispatch.js';
 
 const migrations = [1,2,3,4,5,6,7,8,9].map(number => resolve('migrations', `000${number}_${[
   'create_shipment_tracking','add_staff_authorization','add_dispatch_workflow','add_admin_portal_monitoring','customer_auth_portal','operational_dispatch','vendor_fulfilment_core','add_operational_admin_role','fulfilment_financial_ledger',
@@ -26,3 +28,35 @@ test('financial append-only controls reject ledger deletion and balance violatio
 test('refunds, reversals and adjustments use maker-checker and append balanced ledger entries', async t=>{const {db,owner,admin,rider}=fixture();t.after(()=>db.close());const collection=await recordCollection(db,{vendorOrderId:'order-1',amountCollectedKobo:12500,paymentMethod:'Cash on delivery',idempotencyKey:'collection-correction'},rider);const verified=await verifyCollection(db,collection.collection.id,1,admin);const adjustment=await requestAdjustment(db,{kind:'Refund',sourceType:'payment_collection',sourceId:collection.collection.id,amountKobo:1000,reason:'Customer-approved refund',idempotencyKey:'refund-1'},admin);await assert.rejects(()=>approveAdjustment(db,adjustment.adjustment.id,1,admin),/maker/);const approved=await approveAdjustment(db,adjustment.adjustment.id,1,owner);const applied=await applyAdjustment(db,adjustment.adjustment.id,approved.adjustment.version,admin);assert.equal(applied.adjustment.status,'Applied');const reversal=await requestAdjustment(db,{kind:'Reversal',sourceType:'financial_transaction',sourceId:verified.transactionId,amountKobo:12500,reason:'Reverse duplicate recognition',idempotencyKey:'reversal-1'},admin);const reversalApproved=await approveAdjustment(db,reversal.adjustment.id,1,owner);await applyAdjustment(db,reversal.adjustment.id,reversalApproved.adjustment.version,admin);assert.equal(db.rows("SELECT status FROM financial_transactions WHERE id=?",verified.transactionId)[0].status,'Reversed');const totals=db.rows('SELECT SUM(debit_kobo) AS debit,SUM(credit_kobo) AS credit FROM financial_ledger_entries')[0];assert.equal(totals.debit,totals.credit);});
 
 test('duplicate settlement transfer references are rejected', async t=>{const {db,owner,admin,rider}=fixture();t.after(()=>db.close());const collection=await recordCollection(db,{vendorOrderId:'order-1',amountCollectedKobo:12500,paymentMethod:'Cash on delivery',idempotencyKey:'collection-transfer-refs'},rider);await verifyCollection(db,collection.collection.id,1,admin);const first=await prepareSettlement(db,{vendorId:'vendor-1',amountKobo:3000,idempotencyKey:'settle-transfer-a'},admin);const approved=await approveSettlement(db,first.settlement.id,1,owner);await recordSettlementTransfer(db,first.settlement.id,{expectedVersion:approved.settlement.version,transferReference:'TRANSFER-UNIQUE',transferEvidence:'synthetic bank advice'},admin);const second=await prepareSettlement(db,{vendorId:'vendor-1',amountKobo:3000,idempotencyKey:'settle-transfer-b'},admin);const secondApproved=await approveSettlement(db,second.settlement.id,1,owner);await assert.rejects(()=>recordSettlementTransfer(db,second.settlement.id,{expectedVersion:secondApproved.settlement.version,transferReference:'TRANSFER-UNIQUE',transferEvidence:'duplicate'},admin),/already been recorded/);});
+
+test('prepaid, partially prepaid, returned and failed-delivery scenarios preserve balances and corrections', async t=>{
+  const {db,owner,admin,rider}=fixture(); t.after(()=>db.close());
+  db.database.prepare("UPDATE vendor_orders SET payment_method='Prepaid', prepaid_amount_kobo=12500, amount_outstanding_kobo=0 WHERE id='order-1'").run();
+  const prepaid = db.rows("SELECT prepaid_amount_kobo, amount_outstanding_kobo FROM vendor_orders WHERE id='order-1'")[0];
+  assert.equal(prepaid.prepaid_amount_kobo, 12500); assert.equal(prepaid.amount_outstanding_kobo, 0);
+  await assert.rejects(() => recordCollection(db, {vendorOrderId:'order-1', amountCollectedKobo:1, paymentMethod:'Prepaid', idempotencyKey:'prepaid-overcollection'}, rider), /exceeds the outstanding amount/);
+
+  db.database.prepare("UPDATE vendor_orders SET payment_method='Cash on delivery', prepaid_amount_kobo=5000, amount_outstanding_kobo=7500, version=version+1 WHERE id='order-1'").run();
+  const partial = await recordCollection(db, {vendorOrderId:'order-1', amountCollectedKobo:7500, paymentMethod:'Cash on delivery', outcome:'Declared', idempotencyKey:'partially-prepaid-balance'}, rider);
+  const verified = await verifyCollection(db, partial.collection.id, 1, admin);
+  const entitlement = db.rows("SELECT entitlement_kobo, company_revenue_kobo FROM vendor_entitlements WHERE vendor_order_id='order-1'")[0];
+  assert.equal(verified.collection.outcome, 'Verified');
+  assert.equal(entitlement.entitlement_kobo, 5000);
+  assert.equal(entitlement.company_revenue_kobo, 2500);
+  assert.equal(db.rows("SELECT amount_outstanding_kobo FROM vendor_orders WHERE id='order-1'")[0].amount_outstanding_kobo, 0);
+
+  db.database.prepare("INSERT INTO shipment_assignment_history(id,shipment_id,previous_staff_id,assigned_staff_id,assigned_at,assigned_by_staff_id,assigned_by_subject,note) VALUES('assignment-1','ship-1',NULL,'rider',?,'admin','subject-admin','synthetic failed-delivery assignment')").run(now);
+  db.database.prepare("UPDATE shipments SET assignment_acknowledged_at=?, last_assignment_event_id=?, version=1 WHERE id='ship-1'").run(now, 'assignment-1');
+  db.database.prepare("UPDATE shipments SET tracking_number='WLL-0123456789ABCDEF' WHERE id='ship-1'").run();
+  await reportDeliveryIssue(db, 'WLL-0123456789ABCDEF', {expectedVersion:1, type:'Delivery issue', operationalNote:'Recipient unavailable'}, rider);
+  assert.equal(db.rows("SELECT COUNT(*) AS count FROM shipment_delivery_issues WHERE issue_type='Delivery issue'")[0].count, 1);
+  const returned = await updateShipmentStatus(db, 'WLL-0123456789ABCDEF', {expectedVersion:2, status:'Returned', occurredAt:now}, admin);
+  assert.equal(returned.currentStatus, 'Returned');
+
+  const refund = await requestAdjustment(db, {kind:'Refund', sourceType:'payment_collection', sourceId:verified.collection.id, amountKobo:1000, reason:'Returned product refund', idempotencyKey:'returned-refund'}, admin);
+  const approved = await approveAdjustment(db, refund.adjustment.id, 1, owner);
+  const applied = await applyAdjustment(db, refund.adjustment.id, approved.adjustment.version, admin);
+  assert.equal(applied.adjustment.status, 'Applied');
+  const totals = db.rows('SELECT SUM(debit_kobo) AS debit, SUM(credit_kobo) AS credit FROM financial_ledger_entries')[0];
+  assert.equal(totals.debit, totals.credit);
+});
