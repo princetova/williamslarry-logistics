@@ -111,6 +111,13 @@ export async function listStaffAccounts(db, searchParams) {
   const {page, limit, offset} = parsePagination(searchParams);
   const clauses = [];
   const bindings = [];
+  const hasArchive = await hasStaffArchiveColumns(db);
+  const archiveFilter = searchParams.get('archived');
+  const includeArchived = searchParams.get('includeArchived') === 'true';
+  if (hasArchive && !includeArchived) {
+    if (archiveFilter === 'true') clauses.push('archived_at IS NOT NULL');
+    else clauses.push('archived_at IS NULL');
+  }
   const selectedRole = searchParams.get('role')?.trim();
   if (selectedRole) {
     if (!STAFF_ROLES.includes(selectedRole)) throw new HttpError(422, 'Role filter is invalid.');
@@ -146,6 +153,16 @@ export async function listStaffAccounts(db, searchParams) {
     total: Number(total?.count || 0),
     items: (result.results || []).map(accountFromRow),
   };
+}
+
+async function hasStaffArchiveColumns(db) {
+  try {
+    const rows = await db.prepare("PRAGMA table_info(staff_accounts)").all();
+    const names = new Set((rows.results || []).map(row => row.name));
+    return names.has('archived_at');
+  } catch {
+    return false;
+  }
 }
 
 export async function getStaffAccount(db, staffId) {

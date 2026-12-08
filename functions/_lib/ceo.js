@@ -1,7 +1,7 @@
 import {HttpError} from './http.js';
 import {listAuditRecords} from './staff.js';
 import {listDispatchWorkers} from './admin-portal.js';
-import {optionalText, parsePagination} from './query.js';
+import {optionalIsoDateTime, optionalText, parsePagination, validateDateRange} from './query.js';
 import {getFinancialOverview} from './finance.js';
 
 const TERMINAL = ['Delivered', 'Cancelled', 'Returned'];
@@ -32,13 +32,24 @@ async function recentActivity(db, limit = 10) {
 async function count(db, sql, bindings = []) { const row = await db.prepare(sql).bind(...bindings).first(); return Number(row?.count || 0); }
 
 export async function getCeoOverview(db, filters = {}) {
+  const from = optionalIsoDateTime(filters.from, 'From');
+  const to = optionalIsoDateTime(filters.to, 'To', {endOfDay: true});
+  validateDateRange(from, to);
+  const rangeClauses = [];
+  const rangeBindings = [];
+  if (from) { rangeClauses.push('created_at >= ?'); rangeBindings.push(from); }
+  if (to) { rangeClauses.push('created_at <= ?'); rangeBindings.push(to); }
+  const shipmentCount = (extra = '') => {
+    const clauses = [extra, ...rangeClauses].filter(Boolean).join(' AND ') || '1=1';
+    return count(db, `SELECT COUNT(*) AS count FROM shipments WHERE ${clauses}`, rangeBindings);
+  };
   const vendorReady = await tableExists(db, 'vendor_orders');
   const [totalShipments, activeDeliveries, completedDeliveries, failedDeliveries, dailyOrders, weeklyOrders, monthlyOrders,
-    riders, activeRiders, unassigned, pendingAcknowledgements, openIssues, recent, vendorCounts, vendorTotalOrders, confirmations] = await Promise.all([
-    count(db, 'SELECT COUNT(*) AS count FROM shipments'),
-    count(db, "SELECT COUNT(*) AS count FROM shipments WHERE current_status NOT IN ('Delivered','Cancelled','Returned')"),
-    count(db, "SELECT COUNT(*) AS count FROM shipments WHERE current_status='Delivered'"),
-    count(db, "SELECT COUNT(*) AS count FROM shipments WHERE current_status IN ('Cancelled','Returned')"),
+    riders, activeRiders, unassigned, pendingAcknowledgements, openIssues, recent, vendorCounts, vendorTotalOrders, confirmations, selectedRangeOrders] = await Promise.all([
+    shipmentCount(),
+    shipmentCount("current_status NOT IN ('Delivered','Cancelled','Returned')"),
+    shipmentCount("current_status='Delivered'"),
+    shipmentCount("current_status IN ('Cancelled','Returned')"),
     count(db, "SELECT COUNT(*) AS count FROM shipments WHERE created_at >= datetime('now','-1 day')"),
     count(db, "SELECT COUNT(*) AS count FROM shipments WHERE created_at >= datetime('now','-7 days')"),
     count(db, "SELECT COUNT(*) AS count FROM shipments WHERE created_at >= datetime('now','-30 days')"),
@@ -51,6 +62,7 @@ export async function getCeoOverview(db, filters = {}) {
     vendorReady ? Promise.all([count(db, 'SELECT COUNT(*) AS count FROM vendor_accounts'), count(db, "SELECT COUNT(*) AS count FROM vendor_accounts WHERE status IN ('Approved','Active')" )]) : Promise.resolve([0, 0]),
     vendorReady ? count(db, 'SELECT COUNT(*) AS count FROM vendor_orders') : Promise.resolve(0),
     vendorReady ? count(db, "SELECT COUNT(*) AS count FROM vendor_orders WHERE status IN ('Confirmed','Ready for dispatch','Assigned','Accepted by rider','Collected','In transit','Delivered','Failed delivery','Returning','Returned')") : Promise.resolve(0),
+    from || to ? shipmentCount() : Promise.resolve(null),
   ]);
   const terminal = completedDeliveries + failedDeliveries;
   const alerts = [];
@@ -59,7 +71,7 @@ export async function getCeoOverview(db, filters = {}) {
   if (openIssues) alerts.push({type:'open_delivery_issues', severity:'critical', count:openIssues});
   const financials = await getFinancialOverview(db, filters);
   return {
-    shipments: {total: totalShipments, active: activeDeliveries, completed: completedDeliveries, failed: failedDeliveries, orders: {daily: dailyOrders, weekly: weeklyOrders, monthly: monthlyOrders}},
+    shipments: {total: totalShipments, active: activeDeliveries, completed: completedDeliveries, failed: failedDeliveries, orders: {daily: dailyOrders, weekly: weeklyOrders, monthly: monthlyOrders, range: selectedRangeOrders}},
     riders: {registered: riders, active: activeRiders},
     vendors: {registered: vendorCounts[0], active: vendorCounts[1]},
     customerConfirmation: {available: vendorReady, confirmed: confirmations, rate: vendorReady && vendorTotalOrders ? Number((confirmations / vendorTotalOrders * 100).toFixed(1)) : null},
