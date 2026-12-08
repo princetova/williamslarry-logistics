@@ -9,7 +9,7 @@
   root.style.setProperty('background', 'linear-gradient(145deg,#101114,#172238 72%,#007bff)', 'important');
   root.style.setProperty('color', '#fff', 'important');
   if (window.matchMedia?.('(max-width: 700px)').matches) {
-    root.style.position = 'absolute'; root.style.left = 'auto'; root.style.right = '0'; root.style.bottom = '0'; root.style.width = '70%'; root.style.minHeight = '135px'; root.style.zIndex = '4';
+    root.style.position = 'absolute'; root.style.left = 'auto'; root.style.right = '0'; root.style.bottom = '0'; root.style.width = '70%'; root.style.minHeight = '135px'; root.style.zIndex = '4'; root.style.transform = 'translateX(-60%)';
   }
   const config = window.WLLGoogleReviews || {};
   const profileUrl = config.profileUrl || 'https://maps.app.goo.gl/LWrSa688Eubwz62A6';
