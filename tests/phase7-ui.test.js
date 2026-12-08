@@ -43,3 +43,21 @@ test('Phase 7 portal cache busting is present without changing API/auth contract
   assert.match(await read('public/scripts/portal-notifications.js'), /data-icon="bell"/);
   assert.match(await read('public/scripts/portal-notifications.js'), /querySelector\('\.portal-notifications'\)/);
 });
+
+test('profile-picture capability is additive, private and wired for every portal', async () => {
+  const migration = await read('migrations/0013_profile_images.sql');
+  const helper = await read('functions/_lib/profile-images.js');
+  const script = await read('public/scripts/profile-picture.js');
+  assert.match(migration, /PROFILE_IMAGES|profile_image_records/);
+  assert.match(migration, /profile_image_audit_prevent_delete/);
+  assert.match(helper, /PROFILE_IMAGES/);
+  assert.match(helper, /2_000_000/);
+  assert.match(helper, /image\/jpeg/);
+  assert.match(helper, /private, no-store/);
+  assert.match(script, /focalX/);
+  assert.match(script, /focalY/);
+  assert.match(script, /method:'DELETE'/);
+  for (const file of ['public/admin/index.html', 'public/staff/index.html', 'public/ceo/index.html', 'public/vendor/vendor.js', 'public/customer/portal.js']) {
+    assert.match(await read(file), /profile-picture\.js/);
+  }
+});
