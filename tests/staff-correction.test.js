@@ -21,7 +21,7 @@ function seed(db, id, subject, email, displayName, role, active, registration) {
 test('duplicate correction preserves immutable identifiers and rebinds verified access', async t => {
   const db = new LocalD1(migrations); t.after(() => db.close());
   const owner = seed(db, 'owner', 'owner-subject', 'owner@example.test', 'Owner', 'Owner', true, null);
-  const canonical = seed(db, 'benjamin-004', 'Staff', 'rstitches344@gmail.com ', 'IHEANACHO BENJAMIN', 'Field Staff', false, 'WI/LA/26/004');
+  const canonical = seed(db, 'benjamin-004', 'Staff', 'rstiches344@gmail.com', 'IHEANACHO BENJAMIN', 'Field Staff', false, 'WI/LA/26/004');
   const duplicate = seed(db, 'benjamin-005', '20ea7a65-f301-5ef0-a9ae-faf6170af005', 'rstitches344@gmail.com', 'IHEANACHO BENJAMIN', 'Field Staff', true, 'WI/LA/26/005');
   const shipment = await createShipment(db, {
     senderName: 'Sender', senderPhone: '+2347000000001', receiverName: 'Receiver', receiverPhone: '+2347000000002',
@@ -33,7 +33,8 @@ test('duplicate correction preserves immutable identifiers and rebinds verified 
   const corrected = await correctDuplicateStaffAccount(db, {
     canonicalStaffId: canonical.id, duplicateStaffId: duplicate.id,
     canonicalExpectedVersion: 1, duplicateExpectedVersion: 1,
-    verifiedAccessSubject: duplicate.subject, reason: 'Duplicate production registration correction',
+    canonicalEmail: duplicate.email, verifiedAccessSubject: duplicate.subject,
+    reason: 'Duplicate production registration correction',
   }, owner, {requestId: 'correction-ray'});
   assert.equal(corrected.canonical.registrationNumber, 'WI/LA/26/004');
   assert.equal(corrected.canonical.active, true);

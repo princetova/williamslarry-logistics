@@ -96,5 +96,6 @@ test('staff management exposes audited archive, restore and duplicate-correction
   assert.match(script, /\/api\/admin\/staff\/\$\{encodeURIComponent\(item\.id\)\}\/archive/);
   assert.match(script, /\/api\/admin\/staff\/\$\{encodeURIComponent\(item\.id\)\}\/restore/);
   assert.match(script, /\/api\/admin\/staff\/correct-duplicate/);
+  assert.match(script, /canonicalEmail:duplicate\.email/);
   assert.match(script, /confirmAction\(/);
 });

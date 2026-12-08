@@ -375,8 +375,13 @@ export async function correctDuplicateStaffAccount(db, input, actor, options = {
   if (canonical.active || canonical.archivedAt) throw new HttpError(409, 'The canonical account must be inactive and unarchived.');
   if (!duplicate.active || duplicate.archivedAt) throw new HttpError(409, 'The duplicate account must be active and unarchived.');
   if (duplicate.accessSubject !== verifiedSubject) throw new HttpError(403, 'The verified Access subject does not match the duplicate account.');
-  if (canonical.email.trim().toLowerCase() !== duplicate.email.trim().toLowerCase()) throw new HttpError(409, 'The accounts do not share the same verified email.');
-  const canonicalEmail = duplicate.email.trim().toLowerCase();
+  const duplicateEmail = duplicate.email.trim().toLowerCase();
+  const requestedCanonicalEmail = input.canonicalEmail == null ? null : text(input.canonicalEmail, 'Canonical email', 320).trim().toLowerCase();
+  if (requestedCanonicalEmail && requestedCanonicalEmail !== duplicateEmail) throw new HttpError(409, 'The canonical email correction must match the verified duplicate email.');
+  if (canonical.email.trim().toLowerCase() !== duplicateEmail && requestedCanonicalEmail !== duplicateEmail) {
+    throw new HttpError(409, 'The accounts do not share the same verified email; provide an explicit canonical email correction.');
+  }
+  const canonicalEmail = duplicateEmail;
   const canonicalExpectedVersion = Number(input.canonicalExpectedVersion);
   const duplicateExpectedVersion = Number(input.duplicateExpectedVersion);
   if (canonicalExpectedVersion !== canonical.version || duplicateExpectedVersion !== duplicate.version) {
@@ -400,6 +405,7 @@ export async function correctDuplicateStaffAccount(db, input, actor, options = {
   const details = JSON.stringify({
     canonicalRegistration: canonical.registrationNumber || null,
     duplicateRegistration: duplicate.registrationNumber || null,
+    canonicalOriginalEmail: canonical.email || null,
     duplicateStaffId: duplicateId,
     movedShipmentIds,
     historicalReferencesPreserved: true,
