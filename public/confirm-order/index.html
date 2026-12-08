@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#007BFF"><title>Confirm delivery order | WilliamsLarry Logistics</title>
+  <link rel="stylesheet" href="/vendor/vendor.css">
+</head>
+<body>
+  <main class="vendor-shell"><section class="glass confirmation-card">
+    <a class="brand" href="/"><img src="/assets/logo-mark.png" alt=""><span><strong>WILLIAMSLARRY LOGISTICS</strong><small>ORDER CONFIRMATION</small></span></a>
+    <div id="notice" class="notice" hidden></div><div id="content"><p class="muted">Loading your order details…</p></div>
+  </section></main>
+  <script>
+    const token=new URLSearchParams(location.search).get('token')||''; const $=s=>document.querySelector(s);
+    const money=k=>`NGN ${(Number(k||0)/100).toFixed(2)}`; const esc=value=>String(value??'').replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
+    const note=m=>{const n=$('#notice');n.hidden=false;n.textContent=m;};
+    async function load(){
+      if(!token){note('This confirmation link is unavailable.');return;}
+      const r=await fetch(`/api/order-confirmations/${encodeURIComponent(token)}`,{credentials:'omit',cache:'no-store'});
+      const b=await r.json().catch(()=>({}));
+      if(!r.ok){note(b.message||'This confirmation link is unavailable.');return;}
+      const c=b.confirmation; const lines=c.items.map(i=>`${i.productName} × ${i.quantity}`).join(', ');
+      $('#content').innerHTML=`<h1>Confirm your order</h1><p><strong>${esc(c.businessName)}</strong> has prepared order <strong>${esc(c.orderReference)}</strong> for ${esc(c.customerName)}.</p><p>${esc(lines)}</p><p>Amount payable: <strong>${money(c.payment.totalPayableKobo)}</strong></p><p class="muted">Choose an action. Opening this page does not confirm the order.</p><div class="actions"><button class="button" data-action="confirm">Confirm order</button><button class="button secondary" data-action="reschedule">Request rescheduling</button><button class="button yellow" data-action="decline">Decline order</button></div>`;
+    }
+    document.addEventListener('click',async e=>{const button=e.target.closest('[data-action]');if(!button)return;button.disabled=true;const r=await fetch(`/api/order-confirmations/${encodeURIComponent(token)}`,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','origin':location.origin},body:JSON.stringify({action:button.dataset.action})});const b=await r.json().catch(()=>({}));if(r.ok){$('#content').textContent='';note(b.status==='Confirmed'?'Thank you. Your order is confirmed.':b.status==='Rescheduled'?'Your rescheduling request was recorded.':'Your order was declined.');}else{note(b.message||'This confirmation could not be completed.');button.disabled=false;}});
+    load();
+  </script>
+</body>
+</html>

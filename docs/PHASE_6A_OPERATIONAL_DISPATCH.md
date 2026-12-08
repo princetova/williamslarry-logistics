@@ -83,7 +83,7 @@ duplicate conversion.
    Staff Management form. Record the issued registration number securely.
 2. Submit one real quote through the public form; wait for the company email
    acceptance and complete the manual WhatsApp handoff if desired.
-3. An Owner or Receptionist reviews the guest request in the protected admin
+3. An Owner, Admin or Receptionist reviews the guest request in the protected admin
    queue, confirms price/coverage with the customer, accepts it, and converts
    it to a shipment.
 4. Assign the shipment to the designated worker and record the tracking

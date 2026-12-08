@@ -1,4 +1,4 @@
-import {requirePermission, STAFF_ROLES} from './authorization.js';
+import {requirePermission, requireStaffManagement, STAFF_ROLES} from './authorization.js';
 import {HttpError} from './http.js';
 import {optionalIsoDateTime, optionalText, parsePagination, validateDateRange} from './query.js';
 import {getAdminShipment, normalizeTrackingNumber} from './shipments.js';
@@ -128,7 +128,7 @@ export async function getStaffAccount(db, staffId) {
 }
 
 export async function createStaffAccount(db, input, actor, options = {}) {
-  requirePermission(actor, 'staff.manage');
+  requireStaffManagement(actor);
   const identity = auditActor(actor);
   const values = {
     accessSubject: text(input.accessSubject, 'Access subject', 200),
@@ -136,6 +136,9 @@ export async function createStaffAccount(db, input, actor, options = {}) {
     displayName: text(input.displayName, 'Display name', 100),
     role: role(input.role),
   };
+  if (actor.role !== 'Owner' && values.role !== 'Field Staff') {
+    throw new HttpError(403, 'Operational Admins may manage Field Staff only.');
+  }
   const id = crypto.randomUUID();
   const registrationNumber = await hasStaffRegistrationColumn(db)
     ? await allocateRegistrationNumber(db)
@@ -175,7 +178,7 @@ export async function createStaffAccount(db, input, actor, options = {}) {
 }
 
 export async function updateStaffAccount(db, staffId, input, actor, options = {}) {
-  requirePermission(actor, 'staff.manage');
+  requireStaffManagement(actor);
   const identity = auditActor(actor);
   const current = await getStaffAccount(db, staffId);
   if (!current) throw new HttpError(404, 'Staff account not found.');
@@ -191,6 +194,9 @@ export async function updateStaffAccount(db, staffId, input, actor, options = {}
     role: 'role' in input ? role(input.role) : current.role,
     active: 'active' in input ? input.active : current.active,
   };
+  if (actor.role !== 'Owner' && (current.role !== 'Field Staff' || next.role !== 'Field Staff')) {
+    throw new HttpError(403, 'Operational Admins may manage Field Staff only.');
+  }
   if (typeof next.active !== 'boolean') throw new HttpError(422, 'Active must be true or false.');
   if (current.role === 'Owner' && current.active && (!next.active || next.role !== 'Owner')) {
     const owners = await db.prepare("SELECT COUNT(*) AS count FROM staff_accounts WHERE role = 'Owner' AND active = 1").first();
@@ -305,6 +311,11 @@ export async function listAuditRecords(db, searchParams) {
   if (actorStaffId) {
     clauses.push('actor_staff_id = ?');
     bindings.push(actorStaffId);
+  }
+  const resourceId = optionalText(searchParams.get('resourceId'), 'Resource ID', 100);
+  if (resourceId) {
+    clauses.push('resource_id = ?');
+    bindings.push(resourceId);
   }
   const from = optionalIsoDateTime(searchParams.get('from'), 'From');
   const to = optionalIsoDateTime(searchParams.get('to'), 'To', {endOfDay: true});

@@ -6,7 +6,7 @@ This release adds a public Login selector, a field-worker interface and a real p
 
 ## Portal entry points
 
-The shared public navigation on Home, About, Services, Contact and Track Shipment offers **Admin Portal** (`/admin/`) and **Staff Portal** (`/staff/`). Both are protected by the existing Cloudflare Access and Pages Functions controls. The selector does not authenticate users; Access remains the only sign-in mechanism. The server continues to enforce Owner/Receptionist versus Field Staff roles.
+The shared public navigation on Home, About, Services, Contact and Track Shipment offers **Admin Portal** (`/admin/`) and **Staff Portal** (`/staff/`). Both are protected by the existing Cloudflare Access and Pages Functions controls. The selector does not authenticate users; Access remains the only sign-in mechanism. The server continues to enforce Owner/Admin/Receptionist versus Field Staff roles.
 
 ## Staff Portal API contract
 

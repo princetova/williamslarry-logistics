@@ -1,6 +1,6 @@
 import {HttpError} from './http.js';
 
-export const STAFF_ROLES = Object.freeze(['Owner', 'Receptionist', 'Field Staff']);
+export const STAFF_ROLES = Object.freeze(['Owner', 'Admin', 'Receptionist', 'Field Staff']);
 
 export const ROLE_PERMISSIONS = Object.freeze({
   Owner: Object.freeze([
@@ -10,6 +10,10 @@ export const ROLE_PERMISSIONS = Object.freeze({
   Receptionist: Object.freeze([
     'shipments.create', 'shipments.read.all', 'shipments.status.all',
     'shipments.assign', 'stats.all',
+  ]),
+  Admin: Object.freeze([
+    'shipments.create', 'shipments.read.all', 'shipments.status.all',
+    'shipments.assign', 'stats.all', 'staff.manage.operational',
   ]),
   'Field Staff': Object.freeze([
     'shipments.read.assigned', 'shipments.status.assigned', 'stats.assigned',
@@ -61,6 +65,12 @@ export function hasPermission(staff, permission) {
 export function requirePermission(staff, permission) {
   if (!hasPermission(staff, permission)) {
     throw new HttpError(403, 'You do not have permission to perform this action.');
+  }
+}
+
+export function requireStaffManagement(staff) {
+  if (!hasPermission(staff, 'staff.manage') && !hasPermission(staff, 'staff.manage.operational')) {
+    throw new HttpError(403, 'You do not have permission to manage staff accounts.');
   }
 }
 

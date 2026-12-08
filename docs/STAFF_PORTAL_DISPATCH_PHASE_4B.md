@@ -2,7 +2,7 @@
 
 Phase 4B separates administrative and field operations at both the Cloudflare Access application and Pages Functions authorization layers.
 
-- `/admin` and `/api/admin/*`: Owner and Receptionist only.
+- `/admin` and `/api/admin/*`: Owner, Admin and Receptionist only.
 - `/staff` and `/api/staff/*`: Field Staff only.
 - `/api/tracking/*`: unchanged public tracking contract.
 
@@ -15,7 +15,7 @@ Create two distinct self-hosted Access applications on every approved custom hos
 ### Administrative application
 
 - Protect `/admin`, `/admin/*` and `/api/admin/*`.
-- Allow only the Owner and Receptionist identities/groups.
+- Allow only the Owner, Admin and Receptionist identities/groups.
 - Store its audience tag as `CF_ACCESS_ADMIN_AUD`.
 - `CF_ACCESS_AUD` remains a compatibility fallback during migration, but production should set `CF_ACCESS_ADMIN_AUD` explicitly.
 
@@ -167,7 +167,7 @@ Only delay reports accept public fields. A delay must be a valid transition from
 
 ## Administrative assignment contract
 
-The existing endpoint remains available only to Owner and Receptionist:
+The existing endpoint remains available only to Owner, Admin and Receptionist:
 
 `POST /api/admin/shipments/{trackingNumber}/assignment`
 
