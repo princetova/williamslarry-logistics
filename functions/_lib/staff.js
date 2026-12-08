@@ -40,8 +40,12 @@ function accountFromRow(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deactivatedAt: row.deactivated_at,
+    archivedAt: row.archived_at || null,
+    archivedBySubject: row.archived_by_subject || null,
+    archiveReason: row.archive_reason || null,
   };
   if (row.registration_number) account.registrationNumber = row.registration_number;
+  if (row.archived_original_email) account.archivedOriginalEmail = row.archived_original_email;
   return account;
 }
 
@@ -84,6 +88,23 @@ function auditActor(actor) {
 
 function ownerAuthority(actor) {
   return actor?.role === 'Owner' || (actor?.kind === 'executive' && actor?.role === 'CEO');
+}
+
+async function findDuplicateIdentity(db, values) {
+  const registrationEnabled = await hasStaffRegistrationColumn(db);
+  const registrationSelect = registrationEnabled ? ', registration_number' : ', NULL AS registration_number';
+  const direct = await db.prepare(`SELECT id, display_name, role, active${registrationSelect}
+    FROM staff_accounts WHERE lower(email) = lower(?) OR access_subject = ? LIMIT 1`)
+    .bind(values.email, values.accessSubject).first();
+  if (direct) return direct;
+  try {
+    return await db.prepare(`SELECT staff_id AS id, NULL AS display_name, NULL AS role,
+      1 AS active, NULL AS registration_number FROM staff_identity_aliases
+      WHERE (lower(email) = lower(?) OR access_subject = ?) AND revoked_at IS NULL LIMIT 1`)
+      .bind(values.email, values.accessSubject).first();
+  } catch {
+    return null;
+  }
 }
 
 export async function listStaffAccounts(db, searchParams) {
@@ -146,35 +167,48 @@ export async function createStaffAccount(db, input, actor, options = {}) {
   if (!ownerAuthority(actor) && values.role !== 'Field Staff') {
     throw new HttpError(403, 'Operational Admins may manage Field Staff only.');
   }
+  const duplicate = await findDuplicateIdentity(db, values);
+  if (duplicate) {
+    throw new HttpError(409, `A staff identity already exists${duplicate.registration_number ? ` as ${duplicate.registration_number}` : ''}. Reactivate or correct that account instead of creating another.`);
+  }
   const id = crypto.randomUUID();
-  const registrationNumber = await hasStaffRegistrationColumn(db)
-    ? await allocateRegistrationNumber(db)
-    : null;
   const auditId = crypto.randomUUID();
   const now = new Date().toISOString();
+  const registrationEnabled = await hasStaffRegistrationColumn(db);
   try {
-    const staffInsert = registrationNumber
-      ? db.prepare(`INSERT INTO staff_accounts (
+    const statements = [];
+    if (registrationEnabled) {
+      const year = lagosYear();
+      statements.push(db.prepare(`INSERT OR IGNORE INTO staff_registration_sequences(year, next_number) VALUES (?, 1)`).bind(year));
+      statements.push(db.prepare(`INSERT INTO staff_accounts (
         id, access_subject, email, display_name, role, active, version,
         created_at, updated_at, created_by_subject, registration_number
-      ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`)
+      ) SELECT ?, ?, ?, ?, ?, 1, 1, ?, ?, ?,
+        'WI/LA/' || substr(?, 3, 2) || '/' || printf('%03d', next_number)
+        FROM staff_registration_sequences WHERE year = ? AND next_number BETWEEN 1 AND 999`)
         .bind(id, values.accessSubject, values.email, values.displayName, values.role,
-          now, now, identity.subject, registrationNumber)
-      : db.prepare(`INSERT INTO staff_accounts (
+          now, now, identity.subject, String(year), year));
+      statements.push(db.prepare(`UPDATE staff_registration_sequences SET next_number = next_number + 1
+        WHERE year = ? AND next_number BETWEEN 1 AND 998`).bind(year));
+    } else {
+      statements.push(db.prepare(`INSERT INTO staff_accounts (
         id, access_subject, email, display_name, role, active, version,
         created_at, updated_at, created_by_subject
       ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?)`)
         .bind(id, values.accessSubject, values.email, values.displayName, values.role,
-          now, now, identity.subject);
-    await db.batch([
-      staffInsert,
-      db.prepare(`INSERT INTO administrative_audit_records (
+          now, now, identity.subject));
+    }
+    const auditDetails = registrationEnabled
+      ? `json_object('role', ?, 'active', 1, 'registrationNumber', registration_number)`
+      : `json_object('role', ?, 'active', 1)`;
+    statements.push(db.prepare(`INSERT INTO administrative_audit_records (
         id, actor_subject, actor_email, actor_staff_id, actor_role, action,
         resource_type, resource_id, request_id, details_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, 'staff.created', 'staff', ?, ?, ?, ?)`)
-        .bind(auditId, identity.subject, identity.email, identity.id, identity.role, id,
-          options.requestId || null, JSON.stringify({role: values.role, active: true, registrationNumber}), now),
-    ]);
+      ) SELECT ?, ?, ?, ?, ?, 'staff.created', 'staff', ?, ?, ${auditDetails}, ?
+        FROM staff_accounts WHERE id = ?`)
+      .bind(auditId, identity.subject, identity.email, identity.id, identity.role, id,
+        options.requestId || null, values.role, now, id));
+    await db.batch(statements);
   } catch (caught) {
     if (/unique/i.test(String(caught?.message))) {
       throw new HttpError(409, 'A staff account already uses this Access identity or email.');
@@ -189,6 +223,7 @@ export async function updateStaffAccount(db, staffId, input, actor, options = {}
   const identity = auditActor(actor);
   const current = await getStaffAccount(db, staffId);
   if (!current) throw new HttpError(404, 'Staff account not found.');
+  if (current.archivedAt) throw new HttpError(409, 'Archived accounts require the explicit restore workflow.');
   const expectedVersion = Number(input.expectedVersion);
   if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
     throw new HttpError(422, 'expectedVersion must be a positive integer.');
@@ -248,6 +283,161 @@ export async function updateStaffAccount(db, staffId, input, actor, options = {}
     throw new HttpError(409, 'The staff account was updated by another request.');
   }
   return await getStaffAccount(db, staffId);
+}
+
+export async function archiveStaffAccount(db, staffId, input, actor, options = {}) {
+  requireStaffManagement(actor);
+  if (!ownerAuthority(actor)) throw new HttpError(403, 'Only the Owner or C.E.O. may archive staff accounts.');
+  const identity = auditActor(actor);
+  const current = await getStaffAccount(db, staffId);
+  if (!current) throw new HttpError(404, 'Staff account not found.');
+  if (current.role === 'Owner') throw new HttpError(403, 'Owner accounts cannot be archived.');
+  if (current.archivedAt) throw new HttpError(409, 'The staff account is already archived.');
+  const expectedVersion = Number(input.expectedVersion);
+  if (!Number.isInteger(expectedVersion) || expectedVersion !== current.version) {
+    throw new HttpError(409, 'The staff account was updated by another request.');
+  }
+  const reason = text(input.reason, 'Archive reason', 300);
+  const now = new Date().toISOString();
+  const archivedEmail = `archived-${staffId}@invalid.local`;
+  const auditId = crypto.randomUUID();
+  let results;
+  try {
+    results = await db.batch([
+      db.prepare(`UPDATE staff_accounts SET email=?,active=0,version=version+1,updated_at=?,
+        deactivated_at=COALESCE(deactivated_at,?),deactivated_by_subject=?,archived_at=?,
+        archived_by_subject=?,archive_reason=?,archived_original_email=?
+        WHERE id=? AND version=? AND archived_at IS NULL`)
+        .bind(archivedEmail, now, now, identity.subject, now, identity.subject, reason, current.email, staffId, expectedVersion),
+      db.prepare(`INSERT INTO administrative_audit_records(
+        id,actor_subject,actor_email,actor_staff_id,actor_role,action,resource_type,resource_id,request_id,details_json,created_at
+      ) SELECT ?,?,?,?,?, 'staff.archived','staff',?,?,?,? FROM staff_accounts WHERE id=? AND version=? AND archived_at=?`)
+        .bind(auditId, identity.subject, identity.email, identity.id, identity.role, options.requestId || null,
+          JSON.stringify({role: current.role, registrationNumber: current.registrationNumber || null, reason}), now,
+          staffId, expectedVersion + 1, now),
+    ]);
+  } catch (caught) {
+    if (/unique/i.test(String(caught?.message))) throw new HttpError(409, 'The archive email could not be reserved.');
+    throw caught;
+  }
+  if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
+    throw new HttpError(409, 'The staff account was updated by another request.');
+  }
+  return await getStaffAccount(db, staffId);
+}
+
+export async function restoreStaffAccount(db, staffId, input, actor, options = {}) {
+  requireStaffManagement(actor);
+  if (!ownerAuthority(actor)) throw new HttpError(403, 'Only the Owner or C.E.O. may restore archived staff accounts.');
+  const identity = auditActor(actor);
+  const current = await getStaffAccount(db, staffId);
+  if (!current) throw new HttpError(404, 'Staff account not found.');
+  if (!current.archivedAt || !current.archivedOriginalEmail) throw new HttpError(409, 'The staff account is not archived.');
+  const expectedVersion = Number(input.expectedVersion);
+  if (!Number.isInteger(expectedVersion) || expectedVersion !== current.version) {
+    throw new HttpError(409, 'The staff account was updated by another request.');
+  }
+  const duplicate = await db.prepare('SELECT id FROM staff_accounts WHERE lower(email)=lower(?) AND id<>?')
+    .bind(current.archivedOriginalEmail, staffId).first();
+  if (duplicate) throw new HttpError(409, 'Another staff account already uses the archived email; resolve that identity first.');
+  const now = new Date().toISOString();
+  const auditId = crypto.randomUUID();
+  const results = await db.batch([
+    db.prepare(`UPDATE staff_accounts SET email=?,active=1,version=version+1,updated_at=?,deactivated_at=NULL,
+      deactivated_by_subject=NULL,archived_at=NULL,archived_by_subject=NULL,archive_reason=NULL,archived_original_email=NULL
+      WHERE id=? AND version=? AND archived_at IS NOT NULL`)
+      .bind(current.archivedOriginalEmail, now, staffId, expectedVersion),
+    db.prepare(`INSERT INTO administrative_audit_records(
+      id,actor_subject,actor_email,actor_staff_id,actor_role,action,resource_type,resource_id,request_id,details_json,created_at
+    ) VALUES(?,?,?,?,?,'staff.restored','staff',?,?,?,?)`)
+      .bind(auditId, identity.subject, identity.email, identity.id, identity.role, staffId, options.requestId || null,
+        JSON.stringify({registrationNumber: current.registrationNumber || null}), now),
+  ]);
+  if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
+    throw new HttpError(409, 'The staff account was updated by another request.');
+  }
+  return await getStaffAccount(db, staffId);
+}
+
+export async function correctDuplicateStaffAccount(db, input, actor, options = {}) {
+  requireStaffManagement(actor);
+  if (!ownerAuthority(actor)) throw new HttpError(403, 'Only the Owner or C.E.O. may correct duplicate identities.');
+  const identity = auditActor(actor);
+  const canonicalId = text(input.canonicalStaffId, 'Canonical staff ID', 100);
+  const duplicateId = text(input.duplicateStaffId, 'Duplicate staff ID', 100);
+  if (canonicalId === duplicateId) throw new HttpError(422, 'Canonical and duplicate staff IDs must differ.');
+  const verifiedSubject = text(input.verifiedAccessSubject, 'Verified Access subject', 200);
+  const reason = text(input.reason, 'Correction reason', 300);
+  const canonical = await getStaffAccount(db, canonicalId);
+  const duplicate = await getStaffAccount(db, duplicateId);
+  if (!canonical || !duplicate) throw new HttpError(404, 'Both staff accounts must exist.');
+  if (canonical.role !== 'Field Staff' || duplicate.role !== 'Field Staff') throw new HttpError(422, 'Duplicate correction is limited to Field Staff accounts.');
+  if (canonical.active || canonical.archivedAt) throw new HttpError(409, 'The canonical account must be inactive and unarchived.');
+  if (!duplicate.active || duplicate.archivedAt) throw new HttpError(409, 'The duplicate account must be active and unarchived.');
+  if (duplicate.accessSubject !== verifiedSubject) throw new HttpError(403, 'The verified Access subject does not match the duplicate account.');
+  if (canonical.email.trim().toLowerCase() !== duplicate.email.trim().toLowerCase()) throw new HttpError(409, 'The accounts do not share the same verified email.');
+  const canonicalEmail = duplicate.email.trim().toLowerCase();
+  const canonicalExpectedVersion = Number(input.canonicalExpectedVersion);
+  const duplicateExpectedVersion = Number(input.duplicateExpectedVersion);
+  if (canonicalExpectedVersion !== canonical.version || duplicateExpectedVersion !== duplicate.version) {
+    throw new HttpError(409, 'A staff account changed. Reload before correcting the duplicate.');
+  }
+  try {
+    const alias = await db.prepare('SELECT id FROM staff_identity_aliases WHERE access_subject=? AND revoked_at IS NULL')
+      .bind(verifiedSubject).first();
+    if (alias) throw new HttpError(409, 'The verified Access subject is already mapped to another account.');
+  } catch (caught) {
+    if (caught instanceof HttpError) throw caught;
+    throw new HttpError(503, 'Identity correction migration is not installed.');
+  }
+  const refs = await db.prepare('SELECT id FROM shipments WHERE assigned_staff_id=?').bind(duplicateId).all();
+  const movedShipmentIds = (refs.results || []).map(row => row.id);
+  const now = new Date().toISOString();
+  const archivedEmail = `archived-${duplicateId}@invalid.local`;
+  const aliasId = crypto.randomUUID();
+  const canonicalAuditId = crypto.randomUUID();
+  const duplicateAuditId = crypto.randomUUID();
+  const details = JSON.stringify({
+    canonicalRegistration: canonical.registrationNumber || null,
+    duplicateRegistration: duplicate.registrationNumber || null,
+    duplicateStaffId: duplicateId,
+    movedShipmentIds,
+    historicalReferencesPreserved: true,
+    reason,
+  });
+  let results;
+  try {
+    results = await db.batch([
+      db.prepare(`UPDATE shipments SET assigned_staff_id=?,assignment_acknowledged_by_staff_id=?
+        WHERE assigned_staff_id=?`).bind(canonicalId, canonicalId, duplicateId),
+      db.prepare(`UPDATE staff_accounts SET email=?,active=0,version=version+1,updated_at=?,deactivated_at=?,
+        deactivated_by_subject=?,archived_at=?,archived_by_subject=?,archive_reason=?,archived_original_email=?
+        WHERE id=? AND version=? AND active=1 AND archived_at IS NULL`)
+        .bind(archivedEmail, now, now, identity.subject, now, identity.subject, reason, duplicate.email, duplicateId, duplicateExpectedVersion),
+      db.prepare(`UPDATE staff_accounts SET email=?,active=1,version=version+1,updated_at=?,deactivated_at=NULL,
+        deactivated_by_subject=NULL WHERE id=? AND version=? AND active=0 AND archived_at IS NULL`)
+        .bind(canonicalEmail, now, canonicalId, canonicalExpectedVersion),
+      db.prepare(`INSERT INTO staff_identity_aliases(id,staff_id,access_subject,email,reason,created_at,created_by_subject)
+        VALUES(?,?,?,?,?,?,?)`).bind(aliasId, canonicalId, verifiedSubject, canonicalEmail, reason, now, identity.subject),
+      db.prepare(`INSERT INTO administrative_audit_records(
+        id,actor_subject,actor_email,actor_staff_id,actor_role,action,resource_type,resource_id,request_id,details_json,created_at
+      ) VALUES(?,?,?,?,?,'staff.identity_corrected','staff',?,?,?,?)`)
+        .bind(canonicalAuditId, identity.subject, identity.email, identity.id, identity.role, canonicalId, options.requestId || null, details, now),
+      db.prepare(`INSERT INTO administrative_audit_records(
+        id,actor_subject,actor_email,actor_staff_id,actor_role,action,resource_type,resource_id,request_id,details_json,created_at
+      ) VALUES(?,?,?,?,?,'staff.duplicate_archived','staff',?,?,?,?)`)
+        .bind(duplicateAuditId, identity.subject, identity.email, identity.id, identity.role, duplicateId, options.requestId || null, details, now),
+    ]);
+  } catch (caught) {
+    if (/unique/i.test(String(caught?.message))) throw new HttpError(409, 'The identity correction conflicts with another account.');
+    throw caught;
+  }
+  if (Number(results[1]?.meta?.changes || 0) !== 1 || Number(results[2]?.meta?.changes || 0) !== 1
+      || Number(results[3]?.meta?.changes || 0) !== 1 || Number(results[4]?.meta?.changes || 0) !== 1
+      || Number(results[5]?.meta?.changes || 0) !== 1) {
+    throw new HttpError(409, 'The duplicate correction did not complete; no partial correction was retained.');
+  }
+  return {canonical: await getStaffAccount(db, canonicalId), archivedDuplicate: await getStaffAccount(db, duplicateId), movedShipmentIds};
 }
 
 export async function assignShipment(db, trackingNumber, input, actor, options = {}) {

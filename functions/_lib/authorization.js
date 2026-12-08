@@ -44,9 +44,29 @@ function staffFromRow(row) {
 
 export async function resolveStaffIdentity(db, accessIdentity) {
   if (!accessIdentity?.subject) throw new HttpError(401, 'Administrative authentication is required.');
-  const row = await db.prepare(`SELECT id, access_subject, email, display_name, role, active,
+  let row = await db.prepare(`SELECT id, access_subject, email, display_name, role, active,
     version, created_at, updated_at FROM staff_accounts WHERE access_subject = ?`)
     .bind(accessIdentity.subject).first();
+  let resolvedSubject = row?.access_subject || null;
+  if (!row || !Number(row.active)) {
+    // Identity corrections never rewrite an immutable staff row. A verified
+    // subject may be mapped to the surviving account through an append-only
+    // alias created by the owner correction workflow.
+    try {
+      const alias = await db.prepare(`SELECT staff_id FROM staff_identity_aliases
+        WHERE access_subject = ? AND revoked_at IS NULL`).bind(accessIdentity.subject).first();
+      if (alias) {
+        const canonical = await db.prepare(`SELECT id, access_subject, email, display_name, role, active,
+          version, created_at, updated_at FROM staff_accounts WHERE id = ?`).bind(alias.staff_id).first();
+        if (canonical) {
+          row = canonical;
+          resolvedSubject = accessIdentity.subject;
+        }
+      }
+    } catch {
+      // The additive correction migration may not exist on older local stores.
+    }
+  }
   if (!row) throw new HttpError(403, 'This staff identity has not been activated.');
   const staff = staffFromRow(row);
   try {
@@ -58,6 +78,7 @@ export async function resolveStaffIdentity(db, accessIdentity) {
     staff.registrationNumber = null;
   }
   if (!staff.active) throw new HttpError(403, 'This staff account is deactivated.');
+  if (resolvedSubject) staff.subject = resolvedSubject;
   return staff;
 }
 

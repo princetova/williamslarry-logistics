@@ -90,3 +90,11 @@ test('admin boot cannot be blocked by an optional finance control', async () => 
   assert.match(script, /async function initialize\(\)\{\s*try\{dateLabel\(\);/);
   assert.match(script, /const today=\$\('today-label'\),year=\$\('current-year'\);if\(today\)/);
 });
+
+test('staff management exposes audited archive, restore and duplicate-correction controls', async () => {
+  const script = await read('public/admin/admin.js');
+  assert.match(script, /\/api\/admin\/staff\/\$\{encodeURIComponent\(item\.id\)\}\/archive/);
+  assert.match(script, /\/api\/admin\/staff\/\$\{encodeURIComponent\(item\.id\)\}\/restore/);
+  assert.match(script, /\/api\/admin\/staff\/correct-duplicate/);
+  assert.match(script, /confirmAction\(/);
+});
