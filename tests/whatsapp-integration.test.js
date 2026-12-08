@@ -46,7 +46,7 @@ test('every public enquiry page loads the helper once and before the existing si
 
 test('contact copy describes click-to-chat without claiming an automatic WhatsApp notification', async () => {
   const html = await readFile('public/contact.html', 'utf8');
-  assert.match(html, /WhatsApp opens with a prefilled message that you must send yourself/i);
+  assert.match(html, /submitted delivery details (?:are included|will be included) in a prefilled WhatsApp message; review it and tap Send yourself/i);
   assert.doesNotMatch(html, /notify the WilliamsLarry team on WhatsApp once our notification service is activated/i);
 });
 
@@ -103,7 +103,7 @@ test('fallback link is visible, keyboard focusable and explicitly asks the custo
   assert.equal(links[0].textContent, 'Continue on WhatsApp');
   assert.equal(links[0].target, '_self');
   assert.equal(links[0].hidden, false);
-  assert.match(message.textContent, /please tap Send there/i);
+  assert.match(message.textContent, /tap Send there/i);
   assert.match(cssSource, /min-height:\s*44px/);
   assert.match(cssSource, /:focus-visible/);
   assert.match(cssSource, /prefers-reduced-motion:\s*reduce/);

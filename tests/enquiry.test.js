@@ -152,6 +152,40 @@ test('normal quote with blank guard reaches email provider and returns reference
   } finally { globalThis.fetch = realFetch; }
 });
 
+test('email quote contains the complete submitted operational details', async () => {
+  const realFetch = globalThis.fetch;
+  let emailText = '';
+  globalThis.fetch = async (url, opts) => {
+    assert.equal(url, 'https://api.resend.com/emails');
+    emailText = JSON.parse(opts.body).text;
+    return new Response(JSON.stringify({id:'complete-quote'}));
+  };
+  try {
+    const result = await onRequestPost(context({
+      ...good,
+      sender_email:'ada@example.test', receiver_email:'john@example.test',
+      sender_whatsapp:'+2349030000000', sender_state:'Abia', sender_city:'Umuahia', sender_landmark:'Opposite the post office',
+      receiver_whatsapp:'+2348010000000', receiver_state:'Imo', receiver_city:'Owerri', receiver_landmark:'Main gate',
+      preferred_collection_date:'2026-12-09', preferred_delivery_date:'2026-12-10', weight:'12 kg', dimensions:'40 x 30 x 20 cm',
+      handling_requirements:'Keep upright', additional_services:'Protective packaging', delivery_speed:'Express',
+    }, {
+      RESEND_API_KEY:'re_test', EMAIL_TO:'info@williamslarrylogistics.com',
+      EMAIL_FROM:'enquiries@notify.williamslarrylogistics.com',
+    }));
+    const body = await payload(result);
+    assert.equal(body.ok, true);
+    assert.match(body.submittedAt, /^20\d\d-/);
+    assert.match(emailText, /REQUEST INFORMATION/);
+    assert.match(emailText, /SENDER INFORMATION/);
+    assert.match(emailText, /RECEIVER INFORMATION/);
+    assert.match(emailText, /PARCEL INFORMATION/);
+    assert.match(emailText, /Preferred collection date: 2026-12-09/);
+    assert.match(emailText, /Landmark \/ delivery instructions: Main gate/);
+    assert.match(emailText, /Weight: 12 kg/);
+    assert.match(emailText, /Additional services: Protective packaging/);
+  } finally { globalThis.fetch = realFetch; }
+});
+
 
 test('normalizes copied email configuration before sending', async () => {
   const realFetch = globalThis.fetch;

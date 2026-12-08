@@ -1,4 +1,5 @@
 import {json, methodNotAllowed, readJson, HttpError} from '../../_lib/http.js';
+import {identificationCookieHeader, issueStaffIdentificationCookie} from '../../_lib/staff-identification.js';
 
 const REGISTRATION_PATTERN = /^WI\/LA\/\d{2}\/\d{3}$/;
 
@@ -9,7 +10,7 @@ function normalize(value) {
   return cleaned;
 }
 
-export async function onRequestPost({request, data}) {
+export async function onRequestPost({request, env, data}) {
   try {
     const body = await readJson(request, 2_000);
     const submitted = normalize(body.registrationNumber);
@@ -17,7 +18,8 @@ export async function onRequestPost({request, data}) {
     if (!expected || submitted !== expected) {
       throw new HttpError(422, 'That registration number does not match this authenticated staff identity.');
     }
-    return json(200, {ok: true, identified: true, registrationNumber: expected});
+    const cookie = await issueStaffIdentificationCookie(env, data.staff);
+    return json(200, {ok: true, identified: true, registrationNumber: expected}, cookie ? {'Set-Cookie': identificationCookieHeader(cookie)} : {});
   } catch (caught) {
     if (caught instanceof HttpError) return json(caught.status, {ok: false, message: caught.message});
     console.error('Staff registration identification failed');

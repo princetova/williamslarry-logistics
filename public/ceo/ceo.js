@@ -14,7 +14,9 @@
     }
   };
   const api = async path => {
-    const response = await fetch(path, {credentials: 'same-origin', headers: {accept: 'application/json'}});
+    let response;
+    try { response = await fetch(path, {credentials: 'same-origin', cache: 'no-store', headers: {accept: 'application/json'}}); }
+    catch (error) { const failure = Error(navigator.onLine ? 'The network request failed. Check your connection and retry safely.' : 'You appear to be offline. Reconnect before refreshing executive data.'); failure.kind = navigator.onLine ? 'network' : 'offline'; failure.cause = error; throw failure; }
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw Error(body.message || 'Executive data unavailable.');
     return body;
@@ -97,6 +99,7 @@
     if (!operations.requests.length) requests.textContent = 'No incoming requests recorded.';
   }
   function renderAudit(data) { renderActivityList($('#audit'), data.items || []); }
+  let refreshTimer;
   async function refresh() {
     try {
       const [overview, operations, activity] = await Promise.all([
@@ -106,9 +109,8 @@
       renderOperations(operations.operations);
       renderAudit(activity.activity);
       notice('Server-confirmed executive data loaded.');
-    } catch (error) {
-      notice(error.message);
-    }
+    } catch (error) { notice(error.message); }
+    finally { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => { if (!document.hidden) refresh(); }, 20000); }
   }
   document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
     document.querySelectorAll('[data-view]').forEach(item => item.setAttribute('aria-selected', String(item === button)));
@@ -120,5 +122,8 @@
     try { renderAudit((await api(`/api/ceo/activity?page=1&limit=50&${params}`)).activity); }
     catch (error) { notice(error.message); }
   });
+  window.addEventListener('online', refresh);
+  window.addEventListener('focus', refresh);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   refresh();
 })();

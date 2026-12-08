@@ -12,6 +12,10 @@ const FIELD_LIMITS = Object.freeze({
   sender: 90, sender_email: 254, sender_phone: 24, pickup: 200, receiver: 90,
   receiver_email: 254, receiver_phone: 24, destination: 200, items: 700,
   service: 80, notes: 500, source: 20,
+  sender_whatsapp: 24, sender_state: 80, sender_city: 80, sender_landmark: 250,
+  receiver_whatsapp: 24, receiver_state: 80, receiver_city: 80, receiver_landmark: 250,
+  preferred_collection_date: 40, preferred_delivery_date: 40, weight: 60, dimensions: 100,
+  handling_requirements: 250, additional_services: 250, delivery_speed: 80, comments: 500,
 });
 const VALID_SERVICES = new Set([
   '', 'Payment on Delivery / E-commerce', 'Haulage of large goods',
@@ -83,17 +87,48 @@ function summarize(value, limit) {
   const compact = (value || '').replace(/\s+/g, ' ').trim();
   return [...compact].length > limit ? [...compact].slice(0, limit - 3).join('') + '...' : compact;
 }
-function emailBody(fields, ref) {
-  return [
-    'New WilliamsLarry Logistics website enquiry', `Reference: ${ref}`,
-    `Received (UTC): ${new Date().toISOString()}`, `Form: ${fields.source}`, '',
-    'SENDER', `Name: ${fields.sender}`, `Phone: ${fields.sender_phone}`, ...(fields.sender_email ? [`Email: ${fields.sender_email}`] : []), `Pickup: ${fields.pickup}`, '',
-    'RECEIVER', `Name: ${fields.receiver}`, `Phone: ${fields.receiver_phone}`, ...(fields.receiver_email ? [`Email: ${fields.receiver_email}`] : []),
-    `Drop-off: ${fields.destination}`, '',
-    `SERVICE: ${fields.service || 'Not selected'}`, '',
-    'ITEM(S)', fields.items, '', 'NOTES', fields.notes || 'None', '',
-    'Please confirm coverage, availability and pricing before accepting any delivery.',
-  ].join('\n');
+function emailBody(fields, ref, submittedAt = new Date().toISOString()) {
+  const add = (lines, label, value) => { if (value) lines.push(`${label}: ${value}`); };
+  const lines = [
+    'New WilliamsLarry Logistics website enquiry',
+    '',
+    'REQUEST INFORMATION',
+    `Enquiry reference: ${ref}`,
+    `Submitted (UTC): ${submittedAt}`,
+    `Form: ${fields.source}`,
+  ];
+  add(lines, 'Requested service', fields.service || 'Not selected');
+  add(lines, 'Preferred collection date', fields.preferred_collection_date);
+  add(lines, 'Preferred delivery date', fields.preferred_delivery_date);
+  lines.push('', 'SENDER INFORMATION');
+  add(lines, 'Full name', fields.sender);
+  add(lines, 'Phone', fields.sender_phone);
+  add(lines, 'WhatsApp', fields.sender_whatsapp);
+  add(lines, 'Email', fields.sender_email);
+  add(lines, 'Pickup address', fields.pickup);
+  add(lines, 'State', fields.sender_state);
+  add(lines, 'City', fields.sender_city);
+  add(lines, 'Landmark / collection instructions', fields.sender_landmark);
+  lines.push('', 'RECEIVER INFORMATION');
+  add(lines, 'Full name', fields.receiver);
+  add(lines, 'Phone', fields.receiver_phone);
+  add(lines, 'WhatsApp', fields.receiver_whatsapp);
+  add(lines, 'Email', fields.receiver_email);
+  add(lines, 'Delivery address', fields.destination);
+  add(lines, 'State', fields.receiver_state);
+  add(lines, 'City', fields.receiver_city);
+  add(lines, 'Landmark / delivery instructions', fields.receiver_landmark);
+  lines.push('', 'PARCEL INFORMATION');
+  add(lines, 'Item description / quantity', fields.items);
+  add(lines, 'Weight', fields.weight);
+  add(lines, 'Dimensions', fields.dimensions);
+  add(lines, 'Handling requirements', fields.handling_requirements);
+  add(lines, 'Additional services', fields.additional_services);
+  lines.push('', 'ADDITIONAL INFORMATION');
+  add(lines, 'Requested delivery speed', fields.delivery_speed);
+  add(lines, 'Special instructions / comments', fields.notes || fields.comments);
+  lines.push('', 'Please confirm coverage, availability and pricing before accepting any delivery.');
+  return lines.join('\n');
 }
 // Log only allowlisted error categories; provider messages can contain private data.
 function emailFailureCategory(body) {
@@ -108,7 +143,7 @@ function emailFailureCategory(body) {
   if (['daily_quota_exceeded','monthly_quota_exceeded','rate_limit_exceeded'].includes(name)) return 'quota_or_rate_limit';
   return 'unclassified_provider_response';
 }
-async function sendEmail(env, fields, ref) {
+async function sendEmail(env, fields, ref, submittedAt) {
   if (String(env.EMAIL_ENABLED ?? 'true').toLowerCase() === 'false' ||
       !env.RESEND_API_KEY || !env.EMAIL_TO || !env.EMAIL_FROM) return 'not_configured';
   // Dashboard inputs may contain pasted line breaks or trailing spaces.
@@ -129,7 +164,7 @@ async function sendEmail(env, fields, ref) {
       body: JSON.stringify({
         from, to: [to],
         subject: `New delivery enquiry [${ref}] | WilliamsLarry Logistics`,
-        text: emailBody(fields, ref),
+        text: emailBody(fields, ref, submittedAt),
       }),
     });
     const body = await response.json().catch(() => ({}));
@@ -252,7 +287,7 @@ export async function onRequestPost({request, env, customerRequest = false}) {
     ]);
     if (existing) return json(200, {
       ok:true, message:'This enquiry was already submitted recently. Please check with our team before resending.',
-      reference:existing.reference,channels:existing.channels,
+      reference:existing.reference,channels:existing.channels,submittedAt:existing.submittedAt || null,
     });
     if (Number(quota || 0) >= 5) return error(429, 'Too many enquiries. Please try later or contact us on WhatsApp.');
     await env.ENQUIRY_KV.put(quotaKey, String(Number(quota || 0) + 1), {expirationTtl: 1200});
@@ -266,6 +301,7 @@ export async function onRequestPost({request, env, customerRequest = false}) {
   }
 
   const reference = `WL-${crypto.randomUUID().replace(/-/g,'').slice(0,10).toUpperCase()}`;
+  const submittedAt = new Date().toISOString();
   let durableRequest = null;
   if (env.SHIPMENTS_DB && !customerRequest && await hasGuestRequestTable(env.SHIPMENTS_DB)) {
     try {
@@ -276,6 +312,7 @@ export async function onRequestPost({request, env, customerRequest = false}) {
           message: 'This enquiry was already submitted. Please check with our team before resending.',
           reference: durableRequest.request.requestReference,
           channels: durableRequest.request.channels,
+          submittedAt: durableRequest.request.createdAt || submittedAt,
         });
       }
     } catch {
@@ -284,7 +321,7 @@ export async function onRequestPost({request, env, customerRequest = false}) {
     }
   }
   const [email, whatsapp] = await Promise.all([
-    sendEmail(env,fields,reference), sendWhatsApp(env,fields,reference),
+    sendEmail(env,fields,reference,submittedAt), sendWhatsApp(env,fields,reference),
   ]);
   const channels = {email,whatsapp};
   if (durableRequest?.request?.id) {
@@ -300,12 +337,12 @@ export async function onRequestPost({request, env, customerRequest = false}) {
     return error(email === 'not_configured' && whatsapp === 'not_configured' ? 503 : 502, resultMessage(channels));
   }
   try {
-    await env.ENQUIRY_KV.put(dedupKey, JSON.stringify({reference,channels}), {expirationTtl:180});
+    await env.ENQUIRY_KV.put(dedupKey, JSON.stringify({reference,channels,submittedAt}), {expirationTtl:180});
   } catch {
     // Provider acceptance has occurred; do NOT tell users to resend due to a KV write issue.
     console.error('WilliamsLarry post-send dedupe persistence unavailable');
   }
-  return json(200, {ok:true,reference,channels,message:resultMessage(channels)});
+  return json(200, {ok:true,reference,channels,submittedAt,message:resultMessage(channels)});
 }
 
 export function onRequest() {

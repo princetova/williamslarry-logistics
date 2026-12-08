@@ -54,14 +54,15 @@
     if(st.locked)throw new ApiError('Session expired.',401);
     let res;
     try{res=await fetch(path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});}
-    catch{throw new ApiError('Connection interrupted. Check the latest record before retrying any change.',0);}
+    catch(error){const failure=new ApiError(navigator.onLine?'The network request failed. Check the latest record before retrying any change.':'You appear to be offline. Reconnect before retrying any change.',0);failure.kind=navigator.onLine?'network':'offline';failure.cause=error;throw failure;}
     let data;
     try{data=await res.json();}catch{throw new ApiError('Unexpected server response. Reload to verify your Access session.',res.status===200?401:res.status);}
     if(!res.ok||data?.ok!==true)throw new ApiError(data?.message||'Request failed. Please retry after reviewing the latest data.',res.status);
     return data;
   }
   function fail(e){
-    if(e?.status===401||e?.status===403||e?.status===0){lock(e?.status===0?'The connection was interrupted. Reload and verify the latest records before retrying.':'Access denied or your session expired. Reload to sign in again.');return;}
+    if(e?.status===401||e?.status===403){lock('Access denied or your session expired. Reload to sign in again.');return;}
+    if(e?.status===0){message(e.message||'The connection was interrupted. Latest records are unchanged; reconnect before retrying.',true);return;}
     message(e?.message||'Unable to load this information.',true);
   }
   async function mutating(fn,button){
@@ -228,6 +229,6 @@
   $('staff-reset').addEventListener('click',resetStaff);
   $('staff-form').addEventListener('submit',e=>{e.preventDefault();if(!owner())return;const form=e.currentTarget;mutating(async()=>{const payload=formValues(form);if(st.selectedStaff){delete payload.accessSubject;payload.expectedVersion=st.selectedStaff.version;payload.active=payload.active==='true';await api('/api/admin/staff/'+encodeURIComponent(st.selectedStaff.id),payload);message('Staff account updated.');}else{await api('/api/admin/staff',payload);message('Staff account created.');}resetStaff();await loadStaff(++st.run);},$('staff-submit'));});
   $('create-form').addEventListener('submit',e=>{e.preventDefault();const form=e.currentTarget;mutating(async()=>{const payload=formValues(form);for(const key of ['senderPhone','receiverPhone']){const n=(payload[key]||'').replace(/\D/g,'').length;if(n<7||n>15)throw new ApiError('Both phone numbers must contain 7–15 digits.',422);}const response=await api('/api/admin/shipments',payload),ref=response.shipment?.trackingNumber;if(!refPattern.test(ref||''))throw new ApiError('The server response was incomplete. Check the shipment register before retrying.',0);form.reset();st.shipmentRef=ref;message('Shipment registered. Reference: '+ref);navigate('detail',true);},form.querySelector('[type="submit"]'));});
-  window.addEventListener('pagehide',()=>{st.run++;wipePrivate();});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+  window.addEventListener('online',()=>{if(st.user&&!st.locked)navigate(st.view,true);});window.addEventListener('focus',()=>{if(st.user&&!st.locked)navigate(st.view,true);});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&st.user&&!st.locked)navigate(st.view,true);});window.addEventListener('pagehide',()=>{st.run++;wipePrivate();});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
   initialize();
 })();

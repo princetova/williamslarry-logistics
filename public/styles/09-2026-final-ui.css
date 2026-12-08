@@ -532,3 +532,8 @@ body:has(.quote-dialog[open]) .floating-whatsapp,body:has(.main-nav.open) .float
   .service-grid > .service-tile, .offerings-grid > .offering-card { grid-column: span 2; }
   .service-grid > .service-tile:nth-last-child(-n+2), .offerings-grid > .offering-card:nth-last-child(-n+2) { grid-column: span 3; }
 }
+
+/* Shared narrow-viewport correction: wrap long references and keep controls in view. */
+html,body{max-width:100%}img,video,svg,iframe{max-width:100%}button,input,select,textarea{max-width:100%;min-width:0}.container,.section,.page-hero,.site-header,.site-footer{min-width:0}.tracking-input-group,.tracking-result,.tracking-layout,.form-grid,.form-span,.contact-grid,.hero-content{min-width:0}.tracking-input-group input,.tracking-result *,.tracking-layout *,.form-grid *,.contact-grid *{overflow-wrap:anywhere;word-break:break-word}
+@media(max-width:620px){.container{width:calc(100% - 28px)}.tracking-input-group{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.tracking-input-group button{width:100%;min-height:46px}.tracking-result{padding:16px}.form-grid{grid-template-columns:minmax(0,1fr)!important}.form-grid .form-span{grid-column:auto!important}.btn,.button,.nav-link{min-height:44px}.hero-content{padding-inline:0}.site-header .nav-actions{max-width:100%;flex-wrap:wrap}.table-wrap,.table-responsive{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}}
+@media(max-width:360px){.container{width:calc(100% - 20px)}.site-header{padding-inline:10px}.tracking-input-group input{font-size:16px}.btn{padding-inline:12px}}

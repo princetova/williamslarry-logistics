@@ -8,7 +8,7 @@
     if (text != null) node.textContent = String(text);
     return node;
   };
-  const state = {staff: null, stats: null, deliveries: [], page: 1, total: 0, limit: 10, q: '', status: '', current: null, currentView: 'overview', busy: false};
+  const state = {staff: null, stats: null, deliveries: [], page: 1, total: 0, limit: 10, q: '', status: '', current: null, currentView: 'overview', busy: false, identified: false, refreshTimer: null, refreshBackoff: 20000};
   const statusTitles = {
     overview: 'Your day, in view.',
     deliveries: 'Your assigned deliveries.',
@@ -52,9 +52,13 @@
         ...(signal ? {signal} : {})
       });
     } catch (error) {
-      const offline = !navigator.onLine || error instanceof TypeError;
-      const failure = new Error(offline ? 'You appear to be offline. Your last confirmed data is still shown; reconnect and refresh before updating.' : 'The server could not be reached. Please retry.');
+      const failure = new Error(error?.name === 'AbortError'
+        ? 'The request timed out. Confirm the latest delivery state before trying again.'
+        : (!navigator.onLine
+          ? 'You appear to be offline. Your last confirmed data is still shown; reconnect before updating.'
+          : 'The network request failed. Check your connection and retry safely.'));
       failure.network = true;
+      failure.timeout = error?.name === 'AbortError';
       throw failure;
     }
     const payload = await response.json().catch(() => null);
@@ -68,6 +72,7 @@
       const failure = new Error(payload?.message || 'The request did not complete. Please try again.');
       failure.status = response.status;
       failure.retryAfter = Number(response.headers.get('Retry-After') || 0);
+      failure.kind = response.status === 409 ? 'conflict' : response.status === 422 ? 'validation' : response.status >= 500 ? 'server' : 'request';
       throw failure;
     }
     return payload;
@@ -233,6 +238,16 @@
       if (error.auth) return;
       if (showErrors) setMessage(error.message || 'Dashboard information could not be refreshed.', true);
     }
+  }
+
+  function scheduleRefresh(delay = state.refreshBackoff) {
+    clearTimeout(state.refreshTimer);
+    state.refreshTimer = setTimeout(async () => {
+      if (document.hidden || !state.identified || state.busy) return scheduleRefresh(delay);
+      try { await loadDashboard({showErrors: false}); state.refreshBackoff = 20000; }
+      catch { state.refreshBackoff = Math.min(120000, Math.round(state.refreshBackoff * 1.8)); }
+      scheduleRefresh(state.refreshBackoff);
+    }, delay);
   }
 
   function setView(name) {
@@ -554,10 +569,12 @@
     setFormMessage(message, 'Verifying this number against your authenticated identity…');
     try {
       await api('/api/staff/identify', {method: 'POST', body: {registrationNumber: value}});
+      state.identified = true;
       form.hidden = true;
       $('#access-state').hidden = true;
       $('#app').hidden = false;
       await loadDashboard();
+      scheduleRefresh();
     } catch (error) {
       if (!error.auth) setFormMessage(message, error.message, 'error');
     } finally {
@@ -585,10 +602,18 @@
         $('#access-retry').hidden = false;
         return;
       }
-      $('#access-title').textContent = 'Confirm your staff identity';
-      $('#access-message').textContent = 'Cloudflare Access has authenticated you. Enter your issued registration number to continue.';
-      $('#registration-identification').hidden = false;
-      $('#registration-number').focus();
+      state.identified = Boolean(payload.identified);
+      if (state.identified) {
+        $('#access-state').hidden = true;
+        $('#app').hidden = false;
+        await loadDashboard();
+        scheduleRefresh();
+      } else {
+        $('#access-title').textContent = 'Confirm your staff identity';
+        $('#access-message').textContent = 'Cloudflare Access has authenticated you. Enter your issued registration number to continue.';
+        $('#registration-identification').hidden = false;
+        $('#registration-number').focus();
+      }
     } catch (error) {
       if (error.auth) return;
       $('#access-title').textContent = 'Could not reach your workspace';
@@ -620,6 +645,8 @@
   $('#detail-back').addEventListener('click', () => setView('deliveries'));
   $('#registration-identification').addEventListener('submit', event => { event.preventDefault(); identifyRegistration(); });
   window.addEventListener('offline', updateConnectivity);
-  window.addEventListener('online', () => { updateConnectivity(); loadDashboard({showErrors: true}); });
+  window.addEventListener('online', () => { updateConnectivity(); if (state.identified) { loadDashboard({showErrors: true}); scheduleRefresh(0); } });
+  window.addEventListener('focus', () => { if (state.identified) { loadDashboard({showErrors: false}); scheduleRefresh(0); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.identified) { loadDashboard({showErrors: false}); scheduleRefresh(0); } });
   boot();
 })();
