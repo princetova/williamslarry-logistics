@@ -55,6 +55,15 @@ test('operational Admins manage ordinary Field Staff but cannot elevate or manag
   assert.equal(db.rows("SELECT COUNT(*) AS count FROM administrative_audit_records WHERE actor_role='Admin' AND action IN ('staff.created','staff.updated')")[0].count, 2);
 });
 
+test('Admin Portal exposes Admin registration while keeping Owner bootstrap-only', () => {
+  const html = readFileSync(resolve('public/admin/index.html'), 'utf8');
+  const script = readFileSync(resolve('public/admin/admin.js'), 'utf8');
+  assert.ok((html.match(/<option value="Admin">Admin<\/option>/g) || []).length >= 2);
+  assert.match(html, /data-staff-management/);
+  assert.match(script, /ownerOrAdmin/);
+  assert.match(script, /option\.hidden=!owner\(\)&&option\.value!==['"]Field Staff['"]/);
+});
+
 test('migration 0008 preserves existing shipment foreign keys and immutable staff triggers', async t => {
   const db = new LocalD1(migrationNames.slice(0, 7).map(name => resolve('migrations', name)));
   t.after(() => db.close());

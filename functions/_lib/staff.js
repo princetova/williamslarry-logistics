@@ -136,6 +136,9 @@ export async function createStaffAccount(db, input, actor, options = {}) {
     displayName: text(input.displayName, 'Display name', 100),
     role: role(input.role),
   };
+  if (values.role === 'Owner') {
+    throw new HttpError(403, 'Owner accounts require a separately reviewed bootstrap operation.');
+  }
   if (actor.role !== 'Owner' && values.role !== 'Field Staff') {
     throw new HttpError(403, 'Operational Admins may manage Field Staff only.');
   }
@@ -194,6 +197,9 @@ export async function updateStaffAccount(db, staffId, input, actor, options = {}
     role: 'role' in input ? role(input.role) : current.role,
     active: 'active' in input ? input.active : current.active,
   };
+  if (next.role === 'Owner' && current.role !== 'Owner') {
+    throw new HttpError(403, 'Owner accounts cannot be created or promoted through ordinary staff management.');
+  }
   if (actor.role !== 'Owner' && (current.role !== 'Field Staff' || next.role !== 'Field Staff')) {
     throw new HttpError(403, 'Operational Admins may manage Field Staff only.');
   }
