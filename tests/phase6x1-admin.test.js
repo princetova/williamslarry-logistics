@@ -15,6 +15,7 @@ const migrationNames = [
   '0006_operational_dispatch.sql',
   '0007_vendor_fulfilment_core.sql',
   '0008_add_operational_admin_role.sql',
+  '0012_staff_identity_corrections.sql',
 ].map(name => resolve('migrations', name));
 
 function seed(db, id, role) {
@@ -38,6 +39,19 @@ test('migration 0008 preserves existing staff rows and permits the distinct Admi
   assert.equal(listed.total, 1);
   assert.equal(listed.items[0].role, 'Admin');
   assert.equal(db.rows("SELECT COUNT(*) AS count FROM sqlite_master WHERE type='trigger' AND name IN ('staff_access_subject_prevent_update','staff_registration_number_prevent_update')")[0].count, 2);
+});
+
+test('ordinary staff directory omits archived accounts while the archive filter remains explicit', async t => {
+  const db = new LocalD1(migrationNames);
+  t.after(() => db.close());
+  seed(db, 'active-field', 'Field Staff');
+  seed(db, 'archived-field', 'Field Staff');
+  db.database.prepare(`UPDATE staff_accounts SET active=0, archived_at=?, archived_original_email=? WHERE id=?`)
+    .run('2026-12-07T01:00:00.000Z', 'archived-field@example.test', 'archived-field');
+  const ordinary = await listStaffAccounts(db, new URLSearchParams());
+  assert.deepEqual(ordinary.items.map(item => item.id), ['active-field']);
+  const archive = await listStaffAccounts(db, new URLSearchParams('archived=true'));
+  assert.deepEqual(archive.items.map(item => item.id), ['archived-field']);
 });
 
 test('operational Admins manage ordinary Field Staff but cannot elevate or manage Owners', async t => {

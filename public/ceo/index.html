@@ -8,16 +8,17 @@
   <title>Executive Command Centre | WilliamsLarry Logistics</title>
   <link rel="stylesheet" href="/ceo/ceo.css">
   <link rel="stylesheet" href="/styles/engagement-refinement.css">
-  <script src="/scripts/notification-refinement.js" defer></script>
+  <link rel="stylesheet" href="/styles/phase7-enterprise.css?v=phase7">
+  <script src="/scripts/notification-refinement.js?v=phase7" defer></script>
 </head>
 <body>
   <main class="ceo-shell">
     <header class="ceo-top">
       <a class="brand" href="/"><img src="/assets/logo-mark.png" alt=""><span><strong>WILLIAMSLARRY LOGISTICS</strong><small>C.E.O. COMMAND CENTRE</small></span></a>
-      <div class="account-actions" aria-label="Account actions">
+      <div class="ceo-account"><div class="executive-profile"><span class="profile-avatar" aria-hidden="true">WO</span><span><strong>Executive workspace</strong><small>Server-confirmed authority</small></span></div><div class="account-actions" aria-label="Account actions">
         <a class="button" href="/admin/">Operations centre ↗</a>
         <a class="button secondary" href="/cdn-cgi/access/logout?returnTo=/">Sign out</a>
-      </div>
+      </div></div>
     </header>
     <nav class="ceo-nav" aria-label="Executive sections">
       <button data-view="overview" aria-selected="true">Overview</button>
@@ -25,18 +26,21 @@
       <button data-view="activity" aria-selected="false">Audit activity</button>
       <a class="nav-link" href="/admin/">Staff and vendor management ↗</a>
     </nav>
+    <div class="ceo-toolbar"><div><span class="toolbar-label">CURRENT WORKSPACE</span><strong>Executive overview</strong></div><label class="range-control">Date range<select id="date-range" aria-label="Choose analytics date range"><option value="today">Today</option><option value="7d" selected>Last 7 days</option><option value="30d">Last 30 days</option><option value="month">This month</option><option value="year">This year</option></select></label></div>
     <div id="notice" class="muted" role="status" aria-live="polite">Loading executive data…</div>
     <div id="session-actions" class="session-actions" hidden>
       <a class="button primary" href="/cdn-cgi/access/logout?returnTo=/">Sign in again</a>
       <a class="button secondary" href="/">Return home</a>
     </div>
     <section id="overview" class="view">
-      <div id="stats" class="grid"></div>
+      <div id="stats" class="grid kpi-grid"></div>
+      <div class="analytics-grid"><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">SHIPMENT VOLUME</span><h2>Operating cadence</h2></div><span class="panel-meta">REAL COUNTS</span></div><div id="volume-chart" class="chart" role="img" aria-label="Shipment volume by selected period"></div><div id="volume-table" class="chart-table"></div></section><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">DELIVERY PERFORMANCE</span><h2>Outcome mix</h2></div><span class="panel-meta">SUCCESS RATE</span></div><div id="delivery-chart" class="chart" role="img" aria-label="Delivery performance distribution"></div><div id="delivery-table" class="chart-table"></div></section></div>
       <div class="layout">
         <section class="panel"><h2>Operational alerts</h2><div id="alerts" class="list"></div></section>
         <section class="panel"><h2>Financial readiness</h2><p id="financials" class="muted">Checking ledger availability…</p></section>
       </div>
-      <section class="panel section-gap"><h2>Recent administrative activity</h2><div id="recent-activity" class="list"></div></section>
+      <div class="analytics-grid"><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">FIELD TEAM</span><h2>Workload distribution</h2></div><a class="text-link" href="/admin/">Manage ↗</a></div><div id="staff-chart" class="chart" role="img" aria-label="Field staff workload distribution"></div><div id="staff-table" class="chart-table"></div></section><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">VENDOR NETWORK</span><h2>Partner pulse</h2></div><a class="text-link" href="/admin/">View vendors ↗</a></div><div id="vendor-chart" class="chart" role="img" aria-label="Vendor network summary"></div><div id="vendor-table" class="chart-table"></div></section></div>
+      <section class="panel section-gap timeline-panel"><div class="panel-head"><div><span class="eyebrow">ACCOUNTABILITY</span><h2>Recent administrative activity</h2></div><button class="text-link" type="button" data-view="activity">View full audit ↗</button></div><div id="recent-activity" class="list timeline-list"></div></section>
     </section>
     <section id="operations" class="view" hidden>
       <div class="layout"><section class="panel"><h2>Shipments</h2><div id="shipments" class="list"></div></section><section class="panel"><h2>Rider workload</h2><div id="riders" class="list"></div><h2>Vendor orders</h2><div id="vendor-orders" class="list"></div></section></div>

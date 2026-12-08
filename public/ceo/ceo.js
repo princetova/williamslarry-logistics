@@ -3,6 +3,8 @@
   const esc = value => String(value ?? '');
   const noticeEl = $('#notice');
   const sessionActions = $('#session-actions');
+  let latestOverview = null;
+  let latestOperations = null;
   const notice = message => {
     noticeEl.textContent = message;
     noticeEl.classList.toggle('error', /unavailable|failed|error/i.test(message));
@@ -15,6 +17,15 @@
       return esc(value);
     }
   };
+  function rangeQuery(value) {
+    const parts = new Intl.DateTimeFormat('en-US', {timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date());
+    const current = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)]));
+    const base = Date.UTC(current.year, current.month - 1, current.day);
+    const toDay = new Date(base).toISOString().slice(0, 10);
+    const offset = value === 'today' ? 0 : value === '7d' ? -6 : value === '30d' ? -29 : value === 'month' ? -(current.day - 1) : -(current.dayOfYear || 0);
+    const fromDate = value === 'year' ? `${current.year}-01-01` : new Date(base + offset * 86400000).toISOString().slice(0, 10);
+    return `?from=${encodeURIComponent(`${fromDate}T00:00:00+01:00`)}&to=${encodeURIComponent(`${toDay}T23:59:59.999+01:00`)}`;
+  }
   const api = async path => {
     let response;
     try { response = await fetch(path, {credentials: 'same-origin', cache: 'no-store', headers: {accept: 'application/json'}}); }
@@ -64,14 +75,62 @@
       host.append(card);
     }
   }
+  function chartBars(host, values, labels, colour = '#007bff') {
+    if (!host) return;
+    host.textContent = '';
+    const max = Math.max(1, ...values.map(value => Number(value) || 0));
+    values.forEach((value, index) => {
+      const rowEl = document.createElement('div'); rowEl.className = 'chart-bar-row';
+      const label = document.createElement('span'); label.textContent = labels[index];
+      const track = document.createElement('span'); track.className = 'chart-bar-track';
+      const fill = document.createElement('span'); fill.className = 'chart-bar-fill'; fill.style.width = `${Math.round(((Number(value) || 0) / max) * 100)}%`; fill.style.background = colour;
+      track.append(fill); const number = document.createElement('strong'); number.textContent = Number(value || 0).toLocaleString('en-NG');
+      rowEl.append(label, track, number); host.append(rowEl);
+    });
+  }
+  function chartTable(host, rows) {
+    if (!host) return;
+    host.textContent = '';
+    const table = document.createElement('table'); table.className = 'accessible-chart-table';
+    const tbody = document.createElement('tbody');
+    for (const [label, value] of rows) { const rowEl = document.createElement('tr'); const l = document.createElement('th'); l.scope = 'row'; l.textContent = label; const v = document.createElement('td'); v.textContent = String(value ?? '—'); rowEl.append(l, v); tbody.append(rowEl); }
+    table.append(tbody); host.append(table);
+  }
+  function renderAnalytics(overview, operations) {
+    latestOverview = overview; latestOperations = operations;
+    const orders = overview?.shipments?.orders || {};
+    const selected = orders.range == null ? null : orders.range;
+    chartBars($('#volume-chart'), selected == null ? [orders.daily, orders.weekly, orders.monthly] : [selected, orders.weekly, orders.monthly], selected == null ? ['Last 24 hours', 'Last 7 days', 'Last 30 days'] : ['Selected range', 'Last 7 days', 'Last 30 days'], '#007bff');
+    chartTable($('#volume-table'), selected == null ? [['Last 24 hours', orders.daily || 0], ['Last 7 days', orders.weekly || 0], ['Last 30 days', orders.monthly || 0]] : [['Selected range', selected], ['Last 7 days', orders.weekly || 0], ['Last 30 days', orders.monthly || 0]]);
+    const delivered = overview?.deliverySuccess?.delivered || 0;
+    const failed = overview?.shipments?.failed || 0;
+    const active = overview?.shipments?.active || 0;
+    chartBars($('#delivery-chart'), [delivered, active, failed], ['Delivered', 'In progress', 'Failed / returned'], '#ffea00');
+    chartTable($('#delivery-table'), [['Success rate', overview?.deliverySuccess?.rate == null ? 'No completed deliveries yet' : `${overview.deliverySuccess.rate}%`], ['Delivered', delivered], ['Failed / returned', failed]]);
+    const riders = (operations?.riders || []).slice(0, 6);
+    chartBars($('#staff-chart'), riders.map(item => item.workload?.activeAssigned || 0), riders.map(item => item.displayName || 'Field worker'), '#007bff');
+    chartTable($('#staff-table'), riders.length ? riders.map(item => [item.displayName || 'Field worker', `${item.workload?.activeAssigned || 0} active`]) : [['Staff workload', 'No active assignments yet']]);
+    const vendorRows = [['Active vendors', overview?.vendors?.active || 0], ['Registered vendors', overview?.vendors?.registered || 0], ['Recent orders', (operations?.vendorOrders || []).length]];
+    chartBars($('#vendor-chart'), vendorRows.map(([, value]) => value), vendorRows.map(([label]) => label), '#ffea00');
+    chartTable($('#vendor-table'), vendorRows);
+  }
   function renderActivityList(host, items) {
     host.textContent = '';
+    let day = '';
     for (const item of items || []) {
       const actor = item.actor?.displayName || item.actor?.email || item.actor?.subject || 'Unknown actor';
-      const role = item.actor?.role ? ` (${item.actor.role})` : '';
-      const resource = item.resourceType ? ` · ${item.resourceType}/${item.resourceId || '—'}` : '';
-      const details = item.details && Object.keys(item.details).length ? ` · ${JSON.stringify(item.details)}` : '';
-      row(host, item.action, `${actor}${role}${resource} · ${date(item.createdAt)}${details}`);
+      const role = item.actor?.role || 'Authorized user';
+      const currentDay = date(item.createdAt).split(',')[0];
+      if (currentDay !== day) { const label = document.createElement('p'); label.className = 'activity-day'; label.textContent = currentDay; host.append(label); day = currentDay; }
+      const entry = document.createElement('article'); entry.className = 'activity-item';
+      const avatar = document.createElement('span'); avatar.className = 'activity-avatar'; avatar.textContent = actor.split(/\s+/).slice(0, 2).map(value => value[0]).join('').toUpperCase();
+      const body = document.createElement('div'); body.className = 'activity-body';
+      const heading = document.createElement('strong'); heading.textContent = actor;
+      const meta = document.createElement('small'); meta.textContent = `${role} · ${date(item.createdAt)}`;
+      const action = document.createElement('p'); action.textContent = `${item.action || 'Activity'}${item.resourceType ? ` · ${item.resourceType}/${item.resourceId || '—'}` : ''}`;
+      body.append(heading, meta, action);
+      if (item.details && Object.keys(item.details).length) { const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'View authorized details'; const pre = document.createElement('pre'); pre.textContent = JSON.stringify(item.details, null, 2); details.append(summary, pre); body.append(details); }
+      entry.append(avatar, body); host.append(entry);
     }
     if (!(items || []).length) host.textContent = 'No audit records match the filter.';
   }
@@ -119,11 +178,13 @@
   let refreshTimer;
   async function refresh() {
     try {
+      const selectedRange = $('#date-range')?.value || '7d';
       const [overview, operations, activity] = await Promise.all([
-        api('/api/ceo/overview'), api('/api/ceo/operations?page=1&limit=20'), api('/api/ceo/activity?page=1&limit=20'),
+        api(`/api/ceo/overview${rangeQuery(selectedRange)}`), api('/api/ceo/operations?page=1&limit=20'), api('/api/ceo/activity?page=1&limit=20'),
       ]);
       renderOverview(overview.overview);
       renderOperations(operations.operations);
+      renderAnalytics(overview.overview, operations.operations);
       renderAudit(activity.activity);
       showSessionActions(false);
       notice('Server-confirmed executive data loaded.');
@@ -140,12 +201,19 @@
     try { renderAudit((await api(`/api/ceo/activity?page=1&limit=50&${params}`)).activity); }
     catch (error) { notice(error.message); }
   });
+  $('#date-range')?.addEventListener('change', event => {
+    const labels = {today: 'Today', '7d': 'Last 7 days', '30d': 'Last 30 days', month: 'This month', year: 'This year'};
+    const meta = document.querySelector('.chart-panel .panel-meta');
+    if (meta) meta.textContent = `${labels[event.target.value] || 'Selected range'} · SERVER DATA`;
+    if (latestOverview && latestOperations) renderAnalytics(latestOverview, latestOperations);
+    refresh();
+  });
   window.addEventListener('online', refresh);
   window.addEventListener('focus', refresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   refresh();
   const notificationScript = document.createElement('script');
-  notificationScript.src = '/scripts/portal-notifications.js';
+  notificationScript.src = '/scripts/portal-notifications.js?v=phase7';
   notificationScript.defer = true;
   document.head.append(notificationScript);
 })();

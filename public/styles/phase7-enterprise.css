@@ -1,0 +1,29 @@
+/* Shared Phase 7 enterprise layer. No backend state or portal permissions are changed here. */
+:root{--wll-blue:#007bff;--wll-yellow:#ffea00;--wll-black:#000;--wll-white:#fff;--wll-neutral-50:#f7f8fa;--wll-neutral-100:#eef0f3;--wll-neutral-700:#4a515c;--wll-neutral-900:#111317}
+button,a,input,select,textarea{touch-action:manipulation}
+.notification-bell{width:44px!important;height:44px!important;min-width:44px!important;border:1px solid var(--wll-yellow)!important;border-radius:12px!important;background:var(--wll-black)!important;color:var(--wll-yellow)!important;display:grid!important;place-items:center!important;box-shadow:0 0 0 1px #ffea0030}
+.notification-bell svg{width:20px!important;height:20px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+.notification-count{background:var(--wll-yellow)!important;color:var(--wll-black)!important;font-weight:850!important}
+.notification-panel{border-color:#343941!important;border-radius:14px!important;background:#111317!important}
+.notification-read-all{color:#71b4ff!important;min-height:36px!important}
+.notification-item{min-height:54px!important}
+.notification-bell:focus-visible,.notification-item:focus-visible,.notification-read-all:focus-visible{outline:3px solid var(--wll-yellow)!important;outline-offset:3px}
+/* Admin operations: neutral paper with a black control rail. */
+.shell{background:var(--wll-neutral-50)!important}
+.liquid-atmosphere{display:none!important}
+.sidebar{background:#000!important;border-color:#282b31!important;color:#fff!important}
+.side-link{color:#b5bbc4!important}.side-link.active{background:#17191d!important;border-color:#343941!important;box-shadow:inset 3px 0 var(--wll-yellow)!important;color:#fff!important}
+.main-column{background:#fff!important;border-color:#dfe3e8!important}
+.welcome-banner{background:#000!important;border-color:#282b31!important;box-shadow:none!important}
+.welcome-banner:before{display:none!important}.welcome-copy h1 em{color:var(--wll-blue)!important}.welcome-copy p{color:#c5cad2!important}
+.stat-card strong{color:var(--wll-blue)!important}.stat-warning strong{color:#9a8100!important}.stat-card:before{background:var(--wll-blue)!important}.stat-warning:before{background:var(--wll-yellow)!important}
+.action.primary{background:var(--wll-blue)!important;border-color:var(--wll-blue)!important}.action.secondary{background:#fff!important;border-color:#cfd5dc!important;color:#1e252e!important}
+.glass-panel{box-shadow:0 10px 24px #11131710!important;border-color:#dfe3e8!important}
+.eyebrow{color:var(--wll-blue)!important}.attention-icon.gold,.stat-warning .stat-head span{background:#fff9cc!important;color:#7a6900!important}
+.top-avatar,.avatar{background:var(--wll-blue)!important;color:#fff!important}
+/* Field staff: black-first mobile operations with yellow action signals. */
+.app-shell{background:#000!important}.sidebar{background:#000!important}.topbar,.content-panel,.stat-card,.detail-view{border-color:#2b2f36!important}.welcome-row{background:#111317!important;border-color:#30343b!important;box-shadow:none!important}.welcome-row h2{color:#fff!important}.welcome-row h2 em{color:var(--wll-blue)!important}.stat-card strong{color:var(--wll-yellow)!important}.button-primary{background:var(--wll-blue)!important;color:#fff!important}.button-outline{border-color:#3a4049!important;background:#111317!important}.connection-state i{background:var(--wll-yellow)!important;box-shadow:0 0 0 3px #ffea0028!important}
+/* Vendor and customer workspaces use the same calm neutral surfaces. */
+.vendor-shell{max-width:1320px!important}.vendor-shell .glass{border-color:#dfe3e8!important;box-shadow:0 12px 28px #11131710!important}.vendor-shell .stat strong{color:var(--wll-blue)!important}.vendor-shell .button{border-radius:10px!important}.vendor-shell .button.secondary{background:#000!important}body:has(.vendor-shell){background:var(--wll-neutral-50)!important}.portal-page{background:var(--wll-neutral-50)!important}.portal-page .portal-header{border-color:#dfe3e8!important}.portal-page .stat-card strong{color:var(--wll-blue)!important}.portal-page .nav-item.active,.portal-page .nav-item:hover{background:#e8f2ff!important;color:#005fc4!important}.portal-page .primary-button{background:var(--wll-blue)!important}.portal-page .customer-notification-bell{border-radius:12px!important}
+@media(max-width:700px){.notification-panel{max-width:calc(100vw - 24px)!important}.ceo-shell .notification-panel{right:0!important}.sidebar{box-shadow:0 20px 45px #000!important}.vendor-shell,.portal-main{padding-inline:12px!important}}
+@media(prefers-reduced-motion:reduce){.notification-bell svg,.notification-panel,.notification-item{animation:none!important;transition:none!important}}
