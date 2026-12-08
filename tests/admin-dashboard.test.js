@@ -75,5 +75,5 @@ test('premium portal integrates Phase 4C.1 endpoints and response structures', a
   assert.match(script, /i\.actor\?\.email\|\|i\.actor\?\.staffId\|\|i\.actor\?\.role/);
   assert.match(script, /paging\(st\.list,''\)/);
   assert.match(html, /data-owner-only/);
-  assert.match(script, /\['Owner','Admin','Receptionist'\]\.includes\(data\.staff\?\.role\)/);
+  assert.match(script, /\['Owner','Admin','Receptionist','CEO'\]\.includes\(data\.staff\?\.role\)/);
 });

@@ -5,6 +5,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {LocalD1} from './helpers/local-d1.js';
 import {resolveCeoIdentity} from '../functions/_lib/ceo-auth.js';
+import {resolveAdminActor} from '../functions/_lib/admin-identity.js';
 import {createStaffAccount} from '../functions/_lib/staff.js';
 import {requireRole, hasPermission} from '../functions/_lib/authorization.js';
 import {financialOperationsEnabled, requireFinancialOperationsEnabled} from '../functions/_lib/finance.js';
@@ -64,4 +65,12 @@ test('executive CEO actor has operational Owner authority without becoming a sta
   }, actor), /separately reviewed bootstrap/);
   assert.equal(db.rows("SELECT COUNT(*) AS count FROM staff_accounts WHERE role='Owner'")[0].count, 0);
   assert.equal(db.rows("SELECT COUNT(*) AS count FROM administrative_audit_records WHERE actor_role='CEO' AND action='staff.created'")[0].count, 1);
+});
+
+test('Admin middleware resolves the executive identity for the Operations Centre', async t => {
+  const db = new LocalD1(migrations); t.after(() => db.close()); seedExecutive(db);
+  const actor = await resolveAdminActor(db, {subject:'ceo-subject'}, {CEO_AUTH_MODE:'executive'});
+  assert.equal(actor.kind, 'executive');
+  assert.equal(actor.role, 'CEO');
+  assert.equal(actor.subject, 'ceo-subject');
 });

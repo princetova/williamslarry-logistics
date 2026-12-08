@@ -13,7 +13,7 @@
     Delayed: ['In transit', 'Arrived at destination', 'Out for delivery', 'Cancelled', 'Returned'],
     Cancelled: [], Returned: []
   };
-  const viewLabels = {overview:'Overview', shipments:'Shipments', create:'New shipment', dispatch:'Dispatch centre', issues:'Delivery issues', 'customer-requests':'Customer requests', finance:'Financial workspace', staff:'Staff management', audit:'Activity logs', detail:'Shipment details', 'issue-detail':'Issue report'};
+  const viewLabels = {overview:'Overview', shipments:'Shipments', create:'New shipment', dispatch:'Dispatch centre', issues:'Delivery issues', 'customer-requests':'Customer requests', finance:'Financial workspace', staff:'Staff management', vendors:'Vendor management', audit:'Activity logs', detail:'Shipment details', 'issue-detail':'Issue report'};
   const refPattern = /^WLL-[0-9A-HJKMNP-TV-Z]{16}$/;
   const st = {
     view: 'overview', run: 0, user: null, mutating: false, locked: false,
@@ -24,7 +24,7 @@
     issues: {page:1, limit:12, total:0, filters:{state:'open'}},
     staff: {page:1, limit:10, total:0, filters:{}},
     audit: {page:1, limit:25, total:0, filters:{}},
-    customerRequests: {page:1, limit:20, total:0, status:'Submitted'}, finance: {run:0}
+    customerRequests: {page:1, limit:20, total:0, status:'Submitted'}, vendors: {status:''}, finance: {run:0}
   };
   const owner = () => ['Owner','CEO'].includes(st.user?.role);
   const finance = () => ['Owner','Admin','CEO'].includes(st.user?.role);
@@ -42,7 +42,7 @@
   const ownerOrAdmin = () => ['Owner','Admin','CEO'].includes(st.user?.role);
   function restrictView(view){return view==='staff'&&!ownerOrAdmin() || view==='audit'&&!owner() || view==='finance'&&!finance();}
   function wipePrivate(){
-    for(const id of ['recent','shipment-table','dispatch-table','worker-list','issue-list','staff-list','audit-table','detail-content','issue-detail-content','distribution','workload','finance-collections','finance-remittances','finance-settlements'])empty(id,'Sign in again to view operational data.');
+    for(const id of ['recent','shipment-table','dispatch-table','worker-list','issue-list','staff-list','vendor-list','audit-table','detail-content','issue-detail-content','distribution','workload','finance-collections','finance-remittances','finance-settlements'])empty(id,'Sign in again to view operational data.');
     for(const id of ['total','active','delivered','unassigned','pending','issues','week']) {const n=$('stat-'+id);if(n)n.textContent='—';}
     for(const id of ['watch-unassigned','watch-pending','watch-issues','dispatch-unassigned','dispatch-pending','dispatch-workers'])$(id).textContent='—';
     $('create-form').reset();$('staff-form').reset();$('detail-ref').textContent='';st.user=null;st.selectedStaff=null;st.shipmentRef='';st.issueId='';
@@ -105,7 +105,7 @@
     document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!==to);
     document.querySelectorAll('[data-view].side-link').forEach(x=>{const active=x.dataset.view===(to==='detail'?'shipments':to==='issue-detail'?'issues':to);x.classList.toggle('active',active);if(active)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');});
     $('crumb').textContent=viewLabels[to];if(!keepNotice)message('');closeMobile();window.scrollTo({top:0,behavior:'instant'});
-    const loads={overview,shipments:listing,dispatch:loadDispatch,issues:loadIssues,'customer-requests':loadCustomerRequests,finance:loadFinance,staff:loadStaff,audit:loadAudit,detail:loadDetail,'issue-detail':loadIssueDetail};
+    const loads={overview,shipments:listing,dispatch:loadDispatch,issues:loadIssues,'customer-requests':loadCustomerRequests,finance:loadFinance,staff:loadStaff,vendors:loadVendors,audit:loadAudit,detail:loadDetail,'issue-detail':loadIssueDetail};
     if(loads[to])loads[to](run);
   }
   async function overview(run){
@@ -174,6 +174,16 @@
   async function loadStaff(run){if(!owner())return;loading('staff-list','Loading staff directory…');try{const d=await api('/api/admin/staff?'+query(st.staff));if(run!==st.run)return;Object.assign(st.staff,{page:d.page,limit:d.limit,total:d.total});$('staff-list').replaceChildren();if(!(d.items||[]).length)empty('staff-list','No staff records found.');for(const item of d.items||[]){const card=node('div','staff-card');card.append(node('span','initials',initials(item.displayName)));const info=node('div','info');info.append(node('strong','',item.displayName||'—'),node('small','',`${item.registrationNumber||'No registration number'} · ${item.role||'—'} · ${item.email||'—'}`));card.append(info,tag(item.active?'Active':'Inactive',item.active?'success':'warning'),btn('Edit',()=>editStaff(item)));$('staff-list').append(card);}paging(st.staff,'staff');}catch(e){if(run!==st.run)return;empty('staff-list','Staff directory unavailable.');fail(e);}}
   function editStaff(item){st.selectedStaff=item;const form=$('staff-form');form.elements.displayName.value=item.displayName||'';form.elements.email.value=item.email||'';form.elements.role.value=item.role||'Field Staff';form.elements.active.value=item.active?'true':'false';$('staff-form-title').textContent='Edit staff account';$('staff-subject-label').hidden=true;form.elements.accessSubject.required=false;$('staff-active-label').hidden=false;$('staff-submit').textContent='Update account ↗';form.scrollIntoView({block:'center',behavior:'smooth'});}
   function resetStaff(){st.selectedStaff=null;$('staff-form').reset();$('staff-form-title').textContent='Register staff account';$('staff-subject-label').hidden=false;$('staff-form').elements.accessSubject.required=true;$('staff-active-label').hidden=true;$('staff-submit').textContent='Create account ↗';}
+  async function loadVendors(run){
+    if(!owner())return;loading('vendor-list','Loading vendor directory…');
+    try{const status=encodeURIComponent(st.vendors.status||'');const d=await api(`/api/admin/vendors?limit=50&offset=0${status?`&status=${status}`:''}`);if(run!==st.run)return;$('vendor-list').replaceChildren();if(!(d.items||[]).length){empty('vendor-list','No vendors match this filter.');return;}
+      for(const vendor of d.items){const card=node('article','staff-card'),info=node('div','info');info.append(node('strong','',vendor.businessName||'—'),node('small','',`${vendor.contactPerson||'—'} · ${vendor.email||'—'} · ${vendor.phone||'—'}`));card.append(info,tag(vendor.status||'Unknown',vendor.status==='Active'?'success':'warning'));
+        if(vendor.status==='Pending')card.append(btn('Approve & invite',()=>mutating(async()=>{const result=await api(`/api/admin/vendors/${encodeURIComponent(vendor.id)}/approve`,{email:vendor.email,expectedVersion:vendor.version});message(`Vendor approved. Invitation prepared for ${result.invitationUrl||vendor.email}.`);await loadVendors(++st.run);},null,'action primary sm')));
+        if(['Approved','Active','Suspended'].includes(vendor.status)){const next=vendor.status==='Suspended'?'Active':'Suspended';card.append(btn(next==='Active'?'Activate':'Suspend',()=>mutating(async()=>{await api(`/api/admin/vendors/${encodeURIComponent(vendor.id)}/status`,{status:next,expectedVersion:vendor.version});message(`Vendor ${next.toLowerCase()}.`);await loadVendors(++st.run);},null,'action secondary sm')));}
+        $('vendor-list').append(card);
+      }
+    }catch(e){if(run!==st.run)return;empty('vendor-list','Vendor directory unavailable.');fail(e);}
+  }
   async function loadCustomerRequests(run){
     const target=$('customer-request-list');loading(target,'Loading customer requests…');
     try{
@@ -203,7 +213,7 @@
   async function loadFinance(run){if(!finance())return;loading('finance-collections','Loading collections…');loading('finance-remittances','Loading remittances…');loading('finance-settlements','Loading settlements…');try{const [overview,collections,remittances,settlements]=await Promise.all([api('/api/admin/financial/overview'),api('/api/admin/financial/collections?limit=20&offset=0'),api('/api/admin/financial/remittances?limit=20&offset=0'),api('/api/admin/financial/settlements?limit=20&offset=0')]);if(run!==st.run)return;const o=overview.overview||{};const awaiting=(settlements.items||[]).filter(item=>item.status==='Awaiting approval').length;const host=$('finance-overview');host.querySelectorAll('strong')[0].textContent=kobo(o.collections?.verifiedKobo);host.querySelectorAll('strong')[1].textContent=kobo(o.remittances?.verifiedKobo);host.querySelectorAll('strong')[2].textContent=num(awaiting);createTable('finance-collections',[{title:'Order',render:i=>twoLine(i.orderReference,i.trackingNumber||'—')},{title:'Vendor',render:i=>i.vendorName},{title:'Amount',render:i=>kobo(i.amountCollectedKobo)},{title:'Outcome',render:i=>statBadge(i.outcome)},{title:'Action',render:i=>i.outcome==='Declared'&&ownerOrAdmin()?btn('Verify',()=>mutating(async()=>{await api(`/api/admin/financial/collections/${encodeURIComponent(i.id)}/verify`,{expectedVersion:i.version});message('Collection verified.');loadFinance(++st.run);},null),'action primary sm'):'—'}],collections.items||[],'No collection records yet.');createTable('finance-remittances',[{title:'Rider',render:i=>twoLine(i.riderName,i.reference)},{title:'Amount',render:i=>kobo(i.amountKobo)},{title:'Status',render:i=>statBadge(i.status)},{title:'Action',render:i=>i.status==='Submitted'&&ownerOrAdmin()?btn('Verify',()=>mutating(async()=>{await api(`/api/admin/financial/remittances/${encodeURIComponent(i.id)}/verify`,{expectedVersion:i.version});message('Remittance verified.');loadFinance(++st.run);},null),'action primary sm'):'—'}],remittances.items||[],'No remittances yet.');createTable('finance-settlements',[{title:'Vendor',render:i=>i.vendorName},{title:'Amount',render:i=>kobo(i.amountKobo)},{title:'Status',render:i=>statBadge(i.status)},{title:'Action',render:i=>owner()&&i.status==='Awaiting approval'&&i.preparedByStaffId!==st.user.id?btn('Approve',()=>mutating(async()=>{await api(`/api/admin/financial/settlements/${encodeURIComponent(i.id)}/approve`,{expectedVersion:i.version});message('Settlement approved; record the manual transfer separately.');loadFinance(++st.run);},null),'action primary sm'):'—'}],settlements.items||[],'No settlements yet.');}catch(e){if(run!==st.run)return;empty('finance-collections','Financial ledger unavailable.');empty('finance-remittances','Financial ledger unavailable.');empty('finance-settlements','Financial ledger unavailable.');fail(e);}}
   function wireList(formId,section){const f=$(formId);f.addEventListener('submit',e=>{e.preventDefault();st[section].filters=formValues(f);st[section].page=1;navigate(section==='list'?'shipments':section==='workers'?'dispatch':section);});}
   async function initialize(){dateLabel();
-    try{const data=await api('/api/admin/me');if(!['Owner','Admin','Receptionist'].includes(data.staff?.role)||data.staff?.active!==true){lock('This account is not authorized for the Admin Portal.');return;}
+    try{const data=await api('/api/admin/me');if(!['Owner','Admin','Receptionist','CEO'].includes(data.staff?.role)||data.staff?.active!==true){lock('This account is not authorized for the Admin Portal.');return;}
       st.user=data.staff;const display=data.staff.displayName||data.staff.email||'Administrator';$('user-name').textContent=display;$('user-role').textContent=data.staff.role;$('user-initials').textContent=initials(display);$('top-initials').textContent=initials(display);$('welcome-message').textContent=data.staff.role==='Owner'?'Your business, deliveries and people, all in one secure workspace.':'Your desk for shipments, dispatch and day-to-day delivery operations.';
       document.querySelectorAll('[data-owner-only]').forEach(e=>e.hidden=!owner());document.querySelectorAll('[data-staff-management]').forEach(e=>e.hidden=!ownerOrAdmin());document.querySelectorAll('[data-finance-only]').forEach(e=>e.hidden=!finance());document.querySelectorAll('#staff-form select[name="role"] option').forEach(option=>{option.hidden=!owner()&&option.value!=='Field Staff';});$('auth-gate').hidden=true;$('app').hidden=false;navigate('overview');
     }catch(e){if(e?.status===401||e?.status===403){lock('Access denied. Please reload to sign in with an authorized account.');}else{lock(e.message||'Unable to verify your protected session.');}}
@@ -227,6 +237,8 @@
   $('issue-prev').addEventListener('click',()=>{if(st.issues.page>1){st.issues.page--;navigate('issues');}});$('issue-next').addEventListener('click',()=>{if(st.issues.page*st.issues.limit<st.issues.total){st.issues.page++;navigate('issues');}});
   $('staff-filters').addEventListener('submit',e=>{e.preventDefault();st.staff.filters=formValues(e.currentTarget);st.staff.page=1;navigate('staff');});
   $('staff-prev').addEventListener('click',()=>{if(st.staff.page>1){st.staff.page--;navigate('staff');}});$('staff-next').addEventListener('click',()=>{if(st.staff.page*st.staff.limit<st.staff.total){st.staff.page++;navigate('staff');}});
+  $('vendor-filter').addEventListener('submit',e=>{e.preventDefault();st.vendors.status=e.currentTarget.elements.status.value;navigate('vendors');});
+  $('vendor-form').addEventListener('submit',e=>{e.preventDefault();if(!owner())return;const form=e.currentTarget;mutating(async()=>{const vendor=await api('/api/admin/vendors',formValues(form));message(`Vendor registered: ${vendor.vendor?.businessName||'account created'}. Approve it from the directory to prepare the secure invitation.`);form.reset();await loadVendors(++st.run);},form.querySelector('[type="submit"]'));});
   $('audit-filters').addEventListener('submit',e=>{e.preventDefault();st.audit.filters=formValues(e.currentTarget);st.audit.page=1;navigate('audit');});
   $('audit-filters').addEventListener('reset',()=>{st.audit.filters={};st.audit.page=1;setTimeout(()=>navigate('audit'),0);});
   $('audit-prev').addEventListener('click',()=>{if(st.audit.page>1){st.audit.page--;navigate('audit');}});$('audit-next').addEventListener('click',()=>{if(st.audit.page*st.audit.limit<st.audit.total){st.audit.page++;navigate('audit');}});
