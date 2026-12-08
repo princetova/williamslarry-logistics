@@ -8,6 +8,9 @@
   document.head.append(style);
   root.style.setProperty('background', 'linear-gradient(145deg,#101114,#172238 72%,#007bff)', 'important');
   root.style.setProperty('color', '#fff', 'important');
+  if (window.matchMedia?.('(max-width: 700px)').matches) {
+    root.style.position = 'relative'; root.style.left = '0'; root.style.right = 'auto'; root.style.bottom = 'auto'; root.style.width = '100%'; root.style.marginTop = '16px';
+  }
   const config = window.WLLGoogleReviews || {};
   const profileUrl = config.profileUrl || 'https://maps.app.goo.gl/LWrSa688Eubwz62A6';
   const reviewUrl = typeof config.reviewUrl === 'string' ? config.reviewUrl : '';
