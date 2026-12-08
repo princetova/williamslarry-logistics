@@ -75,7 +75,13 @@
       element.textContent = `${item.type.replaceAll('_', ' ')}: ${item.count}`;
       alerts.append(element);
     }
-    $('#financials').textContent = overview.financials.available ? 'Financial ledger available.' : overview.financials.reason;
+    const financials = $('#financials');
+    financials.textContent = '';
+    if (!overview.financials.available) financials.textContent = overview.financials.reason;
+    else {
+      for (const [label, amount] of [['Verified collections', overview.financials.collections?.verifiedKobo], ['Verified remittances', overview.financials.remittances?.verifiedKobo], ['Liabilities tracked', overview.financials.liabilitiesKobo]]) row(financials, label, `₦${(Number(amount || 0) / 100).toLocaleString('en-NG', {minimumFractionDigits: 2})}`);
+      row(financials, 'Profit reporting', 'Unavailable until expense accounting is implemented.');
+    }
     renderActivityList($('#recent-activity'), overview.recentActivity);
   }
   function renderOperations(operations) {

@@ -378,6 +378,31 @@
     }
     left.append(assignmentPanel);
 
+    if (delivery.payment) {
+      const paymentPanel = el('section', 'detail-panel');
+      paymentPanel.append(el('h3', '', 'Payment on delivery'));
+      const summary = el('p', 'detail-note', `Total ${formatKobo(delivery.payment.totalPayableKobo)} · Outstanding ${formatKobo(delivery.payment.amountOutstandingKobo)} · ${delivery.payment.method}`);
+      paymentPanel.append(summary);
+      if (delivery.assignment?.acknowledgedAt && delivery.payment.amountOutstandingKobo > 0 && !['Delivered','Returned','Cancelled'].includes(delivery.currentStatus)) {
+        const form = el('form', 'workflow-form');
+        const amountLabel = el('label', 'form-field', 'Amount collected (kobo)');
+        const amount = el('input'); amount.type = 'number'; amount.min = '0'; amount.max = String(delivery.payment.amountOutstandingKobo); amount.required = true; amount.name = 'amountCollectedKobo'; amount.value = String(delivery.payment.amountOutstandingKobo); amountLabel.append(amount);
+        const methodLabel = el('label', 'form-field', 'Payment method');
+        const method = el('select'); method.name = 'paymentMethod'; for (const option of ['Cash on delivery','Bank transfer on delivery','Prepaid']) method.append(new Option(option, option)); method.value = delivery.payment.method; methodLabel.append(method);
+        const outcomeLabel = el('label', 'form-field', 'Collection outcome');
+        const outcome = el('select'); outcome.name = 'outcome'; for (const option of ['Declared','Partial','Failed']) outcome.append(new Option(option, option)); outcomeLabel.append(outcome);
+        const referenceLabel = el('label', 'form-field', 'Payment reference (optional)'); const reference = el('input'); reference.name = 'paymentReference'; reference.maxLength = 160; referenceLabel.append(reference);
+        const notesLabel = el('label', 'form-field', 'Supporting information (optional)'); const notes = el('textarea'); notes.name = 'notes'; notes.maxLength = 500; notes.rows = 2; notesLabel.append(notes);
+        const submit = el('button', 'button button-yellow', 'Record collection'); submit.type = 'submit'; const message = el('p', 'form-message');
+        form.append(amountLabel, methodLabel, outcomeLabel, referenceLabel, notesLabel, submit, message);
+        form.addEventListener('submit', event => { event.preventDefault(); if (!form.reportValidity()) return; if (!window.confirm('Confirm this collection declaration. It will remain unverified until the company reconciles it.')) return; const values = Object.fromEntries(new FormData(form)); values.amountCollectedKobo = Number(values.amountCollectedKobo); values.idempotencyKey = crypto.randomUUID(); mutateCollection(delivery, values, submit, message); });
+        paymentPanel.append(form);
+      } else {
+        paymentPanel.append(el('p', 'detail-note', delivery.payment.amountOutstandingKobo > 0 ? 'Accept the assignment before recording a collection.' : 'No outstanding amount remains. Company verification is separate from delivery completion.'));
+      }
+      left.append(paymentPanel);
+    }
+
     const workflow = el('section', 'detail-panel');
     workflow.append(el('h3', '', 'Update delivery progress'));
     if (!delivery.assignment?.acknowledgedAt) {
@@ -560,6 +585,10 @@
       body, button, message, values.type === 'Delay' ? 'Delay recorded and customer tracking updated.' : 'Issue report submitted.');
   }
 
+  const formatKobo = value => `₦${(Number(value || 0) / 100).toLocaleString('en-NG', {minimumFractionDigits: 2})}`;
+  function mutateCollection(delivery, values, button, message) {
+    return mutateDelivery(`/api/staff/deliveries/${encodeURIComponent(delivery.trackingNumber)}/collection`, values, button, message, 'Collection declaration recorded; company verification is still required.');
+  }
   async function identifyRegistration() {
     const form = $('#registration-identification');
     const message = $('#registration-message');

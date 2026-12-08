@@ -2,6 +2,7 @@ import {HttpError} from './http.js';
 import {listAuditRecords} from './staff.js';
 import {listDispatchWorkers} from './admin-portal.js';
 import {optionalText, parsePagination} from './query.js';
+import {getFinancialOverview} from './finance.js';
 
 const TERMINAL = ['Delivered', 'Cancelled', 'Returned'];
 const SENSITIVE = /password|secret|token|cookie|authorization|api.?key/i;
@@ -30,7 +31,7 @@ async function recentActivity(db, limit = 10) {
 
 async function count(db, sql, bindings = []) { const row = await db.prepare(sql).bind(...bindings).first(); return Number(row?.count || 0); }
 
-export async function getCeoOverview(db) {
+export async function getCeoOverview(db, filters = {}) {
   const vendorReady = await tableExists(db, 'vendor_orders');
   const [totalShipments, activeDeliveries, completedDeliveries, failedDeliveries, dailyOrders, weeklyOrders, monthlyOrders,
     riders, activeRiders, unassigned, pendingAcknowledgements, openIssues, recent, vendorCounts, vendorTotalOrders, confirmations] = await Promise.all([
@@ -56,6 +57,7 @@ export async function getCeoOverview(db) {
   if (unassigned) alerts.push({type:'unassigned_shipments', severity:'warning', count:unassigned});
   if (pendingAcknowledgements) alerts.push({type:'pending_acknowledgements', severity:'warning', count:pendingAcknowledgements});
   if (openIssues) alerts.push({type:'open_delivery_issues', severity:'critical', count:openIssues});
+  const financials = await getFinancialOverview(db, filters);
   return {
     shipments: {total: totalShipments, active: activeDeliveries, completed: completedDeliveries, failed: failedDeliveries, orders: {daily: dailyOrders, weekly: weeklyOrders, monthly: monthlyOrders}},
     riders: {registered: riders, active: activeRiders},
@@ -65,7 +67,7 @@ export async function getCeoOverview(db) {
     issues: {open: openIssues},
     alerts,
     recentActivity: recent,
-    financials: {available: false, reason: 'Authoritative financial ledger is not implemented.'},
+    financials,
     dispatch: {unassignedActive: unassigned, pendingAcknowledgements},
   };
 }
