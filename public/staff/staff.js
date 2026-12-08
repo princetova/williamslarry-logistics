@@ -624,7 +624,8 @@
         registration.textContent = payload.staff.registrationNumber;
         registration.hidden = false;
       }
-      $('#worker-mark').textContent = label.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+      const mark = $('#worker-mark');
+      if (mark) mark.alt = `${label} profile`;
       if (!payload.staff.registrationNumber) {
         $('#access-title').textContent = 'Registration number unavailable';
         $('#access-message').textContent = 'Your account has no active staff registration number. Contact an administrator.';

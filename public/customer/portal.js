@@ -13,6 +13,21 @@
   }
   const element = (tag, className = '', text = '') => { const node = document.createElement(tag); if (className) node.className = className; if (text) node.textContent = text; return node; };
   const show = (text, target = notice) => { target.textContent = text || ''; };
+  function ensureNotificationBell() {
+    const header = document.querySelector('.portal-header');
+    if (!header || $('#customer-notification-bell')) return;
+    const bell = element('button', 'customer-notification-bell');
+    bell.id = 'customer-notification-bell'; bell.type = 'button'; bell.setAttribute('aria-label', 'Open notifications');
+    bell.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg><b id="customer-notification-count" hidden>0</b>';
+    bell.addEventListener('click', () => go('notifications'));
+    header.insertBefore(bell, $('#signout-button'));
+  }
+  function updateNotificationBadge(items) {
+    const badge = $('#customer-notification-count');
+    if (!badge) return;
+    const unread = (Array.isArray(items) ? items : []).filter(item => !item.readAt).length;
+    badge.textContent = String(unread); badge.hidden = unread === 0;
+  }
   function go(name) {
     views.forEach(view => { view.hidden = view.id !== `view-${name}`; });
     document.querySelectorAll('[data-view]').forEach(item => item.classList.toggle('active', item.dataset.view === name));
@@ -45,6 +60,7 @@
   async function dashboard() {
     try {
       const data = await api('/dashboard');
+      ensureNotificationBell(); updateNotificationBadge(data.notifications);
       $('#stat-active').textContent = data.statistics.activeDeliveries; $('#stat-pending').textContent = data.statistics.pendingRequests; $('#stat-completed').textContent = data.statistics.completedDeliveries;
       const recent = $('#recent-activity'); recent.replaceChildren();
       if (!data.recentActivity.length) recent.textContent = 'No shipment activity yet. Your linked deliveries will appear here.';
@@ -91,8 +107,8 @@
   }catch(error){target.textContent=error.message;}}
   $('#address-form').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget;const values=Object.fromEntries(new FormData(form));values.isDefault=form.elements.isDefault.checked;try{await api('/addresses',{method:'POST',body:JSON.stringify(values)});form.reset();form.elements.country.value='Nigeria';await addresses();show('Address saved.');}catch(error){show(error.message);}});
   function notificationRow(item,compact=false){const row=element('article',`feed-row ${item.readAt?'':'unread'}`);row.append(element('strong','',item.title),element('span','',item.message));if(!compact&&!item.readAt){const button=element('button','link-button','Mark as read');button.type='button';button.addEventListener('click',async()=>{await api(`/notifications/${encodeURIComponent(item.id)}/read`,{method:'POST',body:'{}'});await notifications();});row.append(button);}return row;}
-  async function notifications(){const target=$('#notifications-list');target.textContent='Loading notifications…';try{const data=await api('/notifications');target.replaceChildren();if(!data.items.length){target.textContent='You have no notifications yet.';return;}for(const item of data.items)target.append(notificationRow(item));}catch(error){target.textContent=error.message;}}
+  async function notifications(){ensureNotificationBell();const target=$('#notifications-list');target.textContent='Loading notifications…';try{const data=await api('/notifications');updateNotificationBadge(data.items);target.replaceChildren();if(!data.items.length){target.textContent='You have no notifications yet.';return;}for(const item of data.items)target.append(notificationRow(item));}catch(error){target.textContent=error.message;}}
   async function profile(){try{const {profile}=await api('/profile');const form=$('#profile-form');form.elements.accountType.value=profile.accountType;form.elements.businessName.value=profile.businessName||'';form.elements.phone.value=profile.phone||'';}catch(error){show(error.message);}}
   $('#profile-form').addEventListener('submit',async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(event.currentTarget));try{await api('/profile',{method:'PATCH',body:JSON.stringify(values)});show('Your profile was updated.');}catch(error){show(error.message);}});
-  me();dashboard();
+  ensureNotificationBell(); me();dashboard();
 })();

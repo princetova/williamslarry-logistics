@@ -7,7 +7,7 @@
   const header = document.querySelector('.top-actions, .vendor-top, .ceo-top');
   if (!header) return;
   const host = document.createElement('div'); host.className = 'portal-notifications';
-  host.innerHTML = '<button type="button" class="notification-bell" aria-expanded="false" aria-controls="portal-notification-panel" aria-label="Notifications"><span aria-hidden="true">♢</span><b class="notification-count" hidden>0</b></button><section id="portal-notification-panel" class="notification-panel" hidden aria-label="Notifications"><div class="notification-panel-head"><strong>Notifications</strong><button type="button" class="notification-read-all">Mark all read</button></div><div class="notification-list" role="status" aria-live="polite"><p class="notification-empty">Loading notifications…</p></div></section>';
+  host.innerHTML = '<button type="button" class="notification-bell" aria-expanded="false" aria-controls="portal-notification-panel" aria-label="Notifications"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg><b class="notification-count" hidden>0</b></button><section id="portal-notification-panel" class="notification-panel" hidden aria-label="Notifications"><div class="notification-panel-head"><strong>Notifications</strong><button type="button" class="notification-read-all">Mark all read</button></div><div class="notification-list" role="status" aria-live="polite"><p class="notification-empty">Loading notifications…</p></div></section>';
   header.append(host);
   const bell = host.querySelector('.notification-bell'), panel = host.querySelector('.notification-panel'), count = host.querySelector('.notification-count'), list = host.querySelector('.notification-list');
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,7 +18,7 @@
       const response = await fetch(`${endpoint}?limit=30`, {credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'}});
       const data = await response.json().catch(() => ({}));
       if (!response.ok) { if ([401,403].includes(response.status)) return; throw new Error(data.message || 'Notifications unavailable.'); }
-      count.textContent = String(data.unreadCount || 0); count.hidden = !data.unreadCount;
+      count.textContent = String(data.unreadCount || 0); count.hidden = !data.unreadCount; bell.classList.toggle('has-unread', Boolean(data.unreadCount));
       const items = data.items || [];
       list.innerHTML = items.length ? items.map(item => `<button type="button" class="notification-item${item.unread ? ' is-unread' : ''}" data-notification-id="${esc(item.id)}"${item.href ? ` data-href="${esc(item.href)}"` : ''}><span class="notification-dot" aria-hidden="true"></span><span><strong>${esc(item.title)}</strong><small>${esc(item.message)}</small><time datetime="${esc(item.createdAt)}">${new Date(item.createdAt).toLocaleString()}</time></span></button>`).join('') : '<p class="notification-empty">No operational notifications yet.</p>';
       backoff = 20000;
