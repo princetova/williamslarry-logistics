@@ -1,5 +1,6 @@
 import {verifyAdminRequest} from './admin-auth.js';
-import {requireRole, resolveStaffIdentity} from './authorization.js';
+import {requireRole} from './authorization.js';
+import {resolveAdminActor} from './admin-identity.js';
 import {responseForError} from './http.js';
 import {requireShipmentsDatabase} from './shipments.js';
 
@@ -35,8 +36,8 @@ export function secureAdminResponse(response) {
 export async function protectAdminShell(context) {
   try {
     context.data.admin = await verifyAdminRequest(context.request, context.env);
-    context.data.staff = await resolveStaffIdentity(
-      requireShipmentsDatabase(context.env), context.data.admin,
+    context.data.staff = await resolveAdminActor(
+      requireShipmentsDatabase(context.env), context.data.admin, context.env,
     );
     requireRole(context.data.staff, ['Owner', 'Admin', 'Receptionist']);
     if (!['GET', 'HEAD'].includes(context.request.method.toUpperCase())) {

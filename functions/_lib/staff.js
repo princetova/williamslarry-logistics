@@ -82,6 +82,10 @@ function auditActor(actor) {
   return actor;
 }
 
+function ownerAuthority(actor) {
+  return actor?.role === 'Owner' || (actor?.kind === 'executive' && actor?.role === 'CEO');
+}
+
 export async function listStaffAccounts(db, searchParams) {
   const {page, limit, offset} = parsePagination(searchParams);
   const clauses = [];
@@ -139,7 +143,7 @@ export async function createStaffAccount(db, input, actor, options = {}) {
   if (values.role === 'Owner') {
     throw new HttpError(403, 'Owner accounts require a separately reviewed bootstrap operation.');
   }
-  if (actor.role !== 'Owner' && values.role !== 'Field Staff') {
+  if (!ownerAuthority(actor) && values.role !== 'Field Staff') {
     throw new HttpError(403, 'Operational Admins may manage Field Staff only.');
   }
   const id = crypto.randomUUID();
@@ -200,7 +204,7 @@ export async function updateStaffAccount(db, staffId, input, actor, options = {}
   if (next.role === 'Owner' && current.role !== 'Owner') {
     throw new HttpError(403, 'Owner accounts cannot be created or promoted through ordinary staff management.');
   }
-  if (actor.role !== 'Owner' && (current.role !== 'Field Staff' || next.role !== 'Field Staff')) {
+  if (!ownerAuthority(actor) && (current.role !== 'Field Staff' || next.role !== 'Field Staff')) {
     throw new HttpError(403, 'Operational Admins may manage Field Staff only.');
   }
   if (typeof next.active !== 'boolean') throw new HttpError(422, 'Active must be true or false.');

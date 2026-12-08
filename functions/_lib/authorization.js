@@ -17,6 +17,11 @@ export const ROLE_PERMISSIONS = Object.freeze({
     'shipments.assign', 'stats.all', 'staff.manage.operational',
     'finance.view', 'finance.reconcile', 'finance.prepare',
   ]),
+  CEO: Object.freeze([
+    'staff.manage', 'audit.view', 'shipments.create', 'shipments.read.all',
+    'shipments.status.all', 'shipments.assign', 'stats.all', 'finance.view',
+    'finance.reconcile', 'finance.prepare',
+  ]),
   'Field Staff': Object.freeze([
     'shipments.read.assigned', 'shipments.status.assigned', 'stats.assigned',
   ]),
@@ -77,7 +82,8 @@ export function requireStaffManagement(staff) {
 }
 
 export function requireRole(staff, allowedRoles) {
-  if (!Array.isArray(allowedRoles) || !allowedRoles.includes(staff?.role)) {
+  const executiveOwnerAuthority = staff?.kind === 'executive' && staff?.role === 'CEO' && allowedRoles?.includes('Owner');
+  if (!Array.isArray(allowedRoles) || (!allowedRoles.includes(staff?.role) && !executiveOwnerAuthority)) {
     throw new HttpError(403, 'This staff role cannot access this portal.');
   }
 }

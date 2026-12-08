@@ -62,6 +62,7 @@ test('Admin Portal exposes Admin registration while keeping Owner bootstrap-only
   assert.match(html, /data-staff-management/);
   assert.match(script, /ownerOrAdmin/);
   assert.match(script, /option\.hidden=!owner\(\)&&option\.value!==['"]Field Staff['"]/);
+  assert.match(script, /\['Owner','CEO'\]\.includes\(st\.user\?\.role\)/);
 });
 
 test('migration 0008 preserves existing shipment foreign keys and immutable staff triggers', async t => {

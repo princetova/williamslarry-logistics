@@ -5,6 +5,8 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {LocalD1} from './helpers/local-d1.js';
 import {resolveCeoIdentity} from '../functions/_lib/ceo-auth.js';
+import {createStaffAccount} from '../functions/_lib/staff.js';
+import {requireRole, hasPermission} from '../functions/_lib/authorization.js';
 import {financialOperationsEnabled, requireFinancialOperationsEnabled} from '../functions/_lib/finance.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)), 'migrations');
@@ -46,4 +48,20 @@ test('financial operations remain fail-closed until explicitly enabled', () => {
   assert.equal(financialOperationsEnabled({FINANCIAL_OPERATIONS_ENABLED: 'TRUE'}), true);
   assert.throws(() => requireFinancialOperationsEnabled({}), /disabled pending authenticated business acceptance/);
   assert.doesNotThrow(() => requireFinancialOperationsEnabled({FINANCIAL_OPERATIONS_ENABLED: 'true'}));
+});
+
+test('executive CEO actor has operational Owner authority without becoming a staff Owner', async t => {
+  const db = new LocalD1(migrations); t.after(() => db.close()); seedExecutive(db);
+  const actor = await resolveCeoIdentity(db, {subject:'ceo-subject'}, {CEO_AUTH_MODE:'executive'});
+  requireRole(actor, ['Owner', 'Admin', 'Receptionist']);
+  assert.equal(hasPermission(actor, 'staff.manage'), true);
+  const admin = await createStaffAccount(db, {
+    accessSubject: 'admin-subject', email: 'admin@example.test', displayName: 'Operational Admin', role: 'Admin',
+  }, actor);
+  assert.equal(admin.role, 'Admin');
+  await assert.rejects(() => createStaffAccount(db, {
+    accessSubject: 'owner-subject', email: 'owner@example.test', displayName: 'Second Owner', role: 'Owner',
+  }, actor), /separately reviewed bootstrap/);
+  assert.equal(db.rows("SELECT COUNT(*) AS count FROM staff_accounts WHERE role='Owner'")[0].count, 0);
+  assert.equal(db.rows("SELECT COUNT(*) AS count FROM administrative_audit_records WHERE actor_role='CEO' AND action='staff.created'")[0].count, 1);
 });

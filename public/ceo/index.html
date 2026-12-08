@@ -1,1 +1,49 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Executive Command Centre | WilliamsLarry Logistics</title><link rel="stylesheet" href="/ceo/ceo.css"></head><body><main class="ceo-shell"><header class="ceo-top"><a class="brand" href="/"><img src="/assets/logo-mark.png" alt=""><span><strong>WILLIAMSLARRY LOGISTICS</strong><small>C.E.O. COMMAND CENTRE</small></span></a><a class="button" href="/admin/">Operations centre ↗</a></header><nav class="ceo-nav" aria-label="Executive sections"><button data-view="overview" aria-selected="true">Overview</button><button data-view="operations" aria-selected="false">Live operations</button><button data-view="activity" aria-selected="false">Audit activity</button></nav><div id="notice" class="muted" role="status" aria-live="polite">Loading executive data…</div><section id="overview" class="view"><div id="stats" class="grid"></div><div class="layout"><section class="panel"><h2>Operational alerts</h2><div id="alerts" class="list"></div></section><section class="panel"><h2>Financial readiness</h2><p id="financials" class="muted">Checking ledger availability…</p></section></div><section class="panel" style="margin-top:18px"><h2>Recent administrative activity</h2><div id="recent-activity" class="list"></div></section></section><section id="operations" class="view" hidden><div class="layout"><section class="panel"><h2>Shipments</h2><div id="shipments" class="list"></div></section><section class="panel"><h2>Rider workload</h2><div id="riders" class="list"></div><h2>Vendor orders</h2><div id="vendor-orders" class="list"></div></section></div><section class="panel" style="margin-top:18px"><h2>Incoming requests</h2><div id="requests" class="list"></div></section></section><section id="activity" class="view" hidden><section class="panel"><h2>Administrative activity</h2><form id="activity-filter"><label>Action <input name="action" maxlength="100"></label><label>Actor staff ID <input name="actorStaffId" maxlength="100"></label><label>Resource ID <input name="resourceId" maxlength="100"></label><button class="button primary" type="submit">Filter</button></form><div id="audit" class="list" style="margin-top:16px"></div></section></section></main><script src="/ceo/ceo.js" defer></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Executive Command Centre | WilliamsLarry Logistics</title>
+  <link rel="stylesheet" href="/ceo/ceo.css">
+</head>
+<body>
+  <main class="ceo-shell">
+    <header class="ceo-top">
+      <a class="brand" href="/"><img src="/assets/logo-mark.png" alt=""><span><strong>WILLIAMSLARRY LOGISTICS</strong><small>C.E.O. COMMAND CENTRE</small></span></a>
+      <div class="account-actions" aria-label="Account actions">
+        <a class="button" href="/admin/">Operations centre ↗</a>
+        <a class="button secondary" href="/cdn-cgi/access/logout?returnTo=/">Sign out</a>
+      </div>
+    </header>
+    <nav class="ceo-nav" aria-label="Executive sections">
+      <button data-view="overview" aria-selected="true">Overview</button>
+      <button data-view="operations" aria-selected="false">Live operations</button>
+      <button data-view="activity" aria-selected="false">Audit activity</button>
+      <a class="nav-link" href="/admin/">Staff and vendor management ↗</a>
+    </nav>
+    <div id="notice" class="muted" role="status" aria-live="polite">Loading executive data…</div>
+    <div id="session-actions" class="session-actions" hidden>
+      <a class="button primary" href="/cdn-cgi/access/logout?returnTo=/">Sign in again</a>
+      <a class="button secondary" href="/">Return home</a>
+    </div>
+    <section id="overview" class="view">
+      <div id="stats" class="grid"></div>
+      <div class="layout">
+        <section class="panel"><h2>Operational alerts</h2><div id="alerts" class="list"></div></section>
+        <section class="panel"><h2>Financial readiness</h2><p id="financials" class="muted">Checking ledger availability…</p></section>
+      </div>
+      <section class="panel section-gap"><h2>Recent administrative activity</h2><div id="recent-activity" class="list"></div></section>
+    </section>
+    <section id="operations" class="view" hidden>
+      <div class="layout"><section class="panel"><h2>Shipments</h2><div id="shipments" class="list"></div></section><section class="panel"><h2>Rider workload</h2><div id="riders" class="list"></div><h2>Vendor orders</h2><div id="vendor-orders" class="list"></div></section></div>
+      <section class="panel section-gap"><h2>Incoming requests</h2><div id="requests" class="list"></div></section>
+    </section>
+    <section id="activity" class="view" hidden>
+      <section class="panel"><h2>Administrative activity</h2><form id="activity-filter"><label>Action <input name="action" maxlength="100"></label><label>Actor staff ID <input name="actorStaffId" maxlength="100"></label><label>Resource ID <input name="resourceId" maxlength="100"></label><button class="button primary" type="submit">Filter</button></form><div id="audit" class="list section-gap"></div></section>
+    </section>
+  </main>
+  <script src="/ceo/ceo.js" defer></script>
+</body>
+</html>

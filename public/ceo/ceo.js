@@ -2,10 +2,12 @@
   const $ = selector => document.querySelector(selector);
   const esc = value => String(value ?? '');
   const noticeEl = $('#notice');
+  const sessionActions = $('#session-actions');
   const notice = message => {
     noticeEl.textContent = message;
     noticeEl.classList.toggle('error', /unavailable|failed|error/i.test(message));
   };
+  const showSessionActions = visible => { if (sessionActions) sessionActions.hidden = !visible; };
   const date = value => {
     try {
       return new Intl.DateTimeFormat('en-NG', {timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short'}).format(new Date(value));
@@ -18,7 +20,16 @@
     try { response = await fetch(path, {credentials: 'same-origin', cache: 'no-store', headers: {accept: 'application/json'}}); }
     catch (error) { const failure = Error(navigator.onLine ? 'The network request failed. Check your connection and retry safely.' : 'You appear to be offline. Reconnect before refreshing executive data.'); failure.kind = navigator.onLine ? 'network' : 'offline'; failure.cause = error; throw failure; }
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw Error(body.message || 'Executive data unavailable.');
+    if (!response.ok) {
+      const failure = Error(response.status === 401
+        ? 'Your executive session is not active. Sign in again to continue.'
+        : response.status === 403
+          ? 'Executive access is not enabled for this account.'
+          : body.message || 'Executive data unavailable.');
+      failure.kind = response.status === 401 ? 'auth' : response.status === 403 ? 'forbidden' : 'server';
+      failure.status = response.status;
+      throw failure;
+    }
     return body;
   };
   function row(parent, title, detail) {
@@ -114,8 +125,9 @@
       renderOverview(overview.overview);
       renderOperations(operations.operations);
       renderAudit(activity.activity);
+      showSessionActions(false);
       notice('Server-confirmed executive data loaded.');
-    } catch (error) { notice(error.message); }
+    } catch (error) { showSessionActions(error.kind === 'auth' || error.kind === 'forbidden'); notice(error.message); }
     finally { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => { if (!document.hidden) refresh(); }, 20000); }
   }
   document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
