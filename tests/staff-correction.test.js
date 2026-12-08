@@ -40,7 +40,8 @@ test('duplicate correction preserves immutable identifiers and rebinds verified 
   assert.equal(corrected.archivedDuplicate.registrationNumber, 'WI/LA/26/005');
   assert.equal(corrected.archivedDuplicate.active, false);
   assert.equal(corrected.movedShipmentIds.length, 1);
-  assert.equal(db.rows('SELECT assigned_staff_id FROM shipments WHERE id=?', shipment.id)[0].assigned_staff_id, canonical.id);
+  assert.equal(db.rows('SELECT assigned_staff_id,assignment_acknowledged_by_staff_id FROM shipments WHERE id=?', shipment.id)[0].assigned_staff_id, canonical.id);
+  assert.equal(db.rows('SELECT assigned_staff_id,assignment_acknowledged_by_staff_id FROM shipments WHERE id=?', shipment.id)[0].assignment_acknowledged_by_staff_id, null);
   const resolved = await resolveStaffIdentity(db, {subject: duplicate.subject});
   assert.equal(resolved.id, canonical.id);
   assert.equal(resolved.registrationNumber, 'WI/LA/26/004');

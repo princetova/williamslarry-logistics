@@ -408,8 +408,9 @@ export async function correctDuplicateStaffAccount(db, input, actor, options = {
   let results;
   try {
     results = await db.batch([
-      db.prepare(`UPDATE shipments SET assigned_staff_id=?,assignment_acknowledged_by_staff_id=?
-        WHERE assigned_staff_id=?`).bind(canonicalId, canonicalId, duplicateId),
+      db.prepare(`UPDATE shipments SET assigned_staff_id=?,assignment_acknowledged_by_staff_id=
+        CASE WHEN assignment_acknowledged_by_staff_id=? THEN ? ELSE assignment_acknowledged_by_staff_id END
+        WHERE assigned_staff_id=?`).bind(canonicalId, duplicateId, canonicalId, duplicateId),
       db.prepare(`UPDATE staff_accounts SET email=?,active=0,version=version+1,updated_at=?,deactivated_at=?,
         deactivated_by_subject=?,archived_at=?,archived_by_subject=?,archive_reason=?,archived_original_email=?
         WHERE id=? AND version=? AND active=1 AND archived_at IS NULL`)
