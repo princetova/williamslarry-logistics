@@ -77,3 +77,16 @@ test('premium portal integrates Phase 4C.1 endpoints and response structures', a
   assert.match(html, /data-owner-only/);
   assert.match(script, /\['Owner','Admin','Receptionist','CEO'\]\.includes\(data\.staff\?\.role\)/);
 });
+
+test('admin boot cannot be blocked by an optional finance control', async () => {
+  const html = await read('public/admin/index.html');
+  const script = await read('public/admin/admin.js');
+
+  // The financial workspace is intentionally absent while financial operations
+  // remain disabled. Its legacy form binding must therefore be optional so the
+  // protected shell can initialize for every authorized operational role.
+  assert.doesNotMatch(html, /id="settlement-form"/);
+  assert.match(script, /const settlementForm=\$\('settlement-form'\);\s*if\(settlementForm\)settlementForm\.addEventListener/);
+  assert.match(script, /async function initialize\(\)\{\s*try\{dateLabel\(\);/);
+  assert.match(script, /const today=\$\('today-label'\),year=\$\('current-year'\);if\(today\)/);
+});
