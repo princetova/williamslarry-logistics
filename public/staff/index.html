@@ -11,11 +11,15 @@
   <link rel="stylesheet" href="/staff/staff.css">
   <link rel="stylesheet" href="/styles/engagement-refinement.css">
   <link rel="stylesheet" href="/styles/phase7-enterprise.css?v=phase7">
+<link rel="stylesheet" href="/styles/phase7-portals.css?v=phase7">
+  <link rel="stylesheet" href="/styles/phase7-brand.css?v=phase7">
   <script src="/staff/staff.js" defer></script>
-  <script src="/scripts/portal-notifications.js?v=phase7" defer></script>
+  <script src="/scripts/portal-notifications.js?v=phase7c" defer></script>
   <script src="/scripts/notification-refinement.js?v=phase7" defer></script>
+  <script src="/scripts/profile-picture.js?v=phase7" defer></script>
+  <script src="/scripts/theme-toggle.js?v=phase7c" defer></script>
 </head>
-<body>
+<body class="staff-page">
   <a class="skip-link" href="#main">Skip to deliveries</a>
   <section id="access-state" class="access-state" role="status" aria-live="polite">
     <a class="brand" href="/"><img src="/assets/logo-mark.png" width="42" height="42" alt=""><span>WILLIAMSLARRY<small>LOGISTICS · FIELD OPERATIONS</small></span></a>
@@ -26,7 +30,7 @@
   <div class="app-shell" id="app" hidden>
     <aside class="sidebar" aria-label="Field portal navigation">
       <a class="brand" href="/staff/"><img src="/assets/logo-mark.png" width="42" height="42" alt=""><span>WILLIAMSLARRY<small>LOGISTICS · FIELD OPERATIONS</small></span></a>
-      <div class="worker-card"><img class="worker-mark" id="worker-mark" src="/assets/logo-mark.png" alt="WilliamsLarry Logistics logo" width="38" height="38"><span><strong id="worker-name">Field team</strong><small id="worker-role">Field Staff</small><small id="worker-registration" hidden></small></span></div>
+      <div class="worker-card"><img class="worker-mark" id="worker-mark" src="/assets/logo-mark.png" alt="WilliamsLarry Logistics logo" data-initials="TP" width="38" height="38"><span><strong id="worker-name">Field team</strong><small id="worker-role">Field Staff</small><small id="worker-registration" hidden></small></span></div>
       <nav class="app-nav" aria-label="Main">
         <button type="button" class="nav-item is-active" data-view="overview" aria-current="page"><span aria-hidden="true">01</span> Overview</button>
         <button type="button" class="nav-item" data-view="deliveries"><span aria-hidden="true">02</span> My deliveries <b id="delivery-nav-count" hidden></b></button>

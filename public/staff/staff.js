@@ -625,7 +625,7 @@
         registration.hidden = false;
       }
       const mark = $('#worker-mark');
-      if (mark) mark.alt = `${label} profile`;
+      if (mark) { const workerInitials = label.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase(); mark.dataset.initials = workerInitials; if (!mark.querySelector('img')) mark.textContent = workerInitials; mark.setAttribute('aria-label', `${label} profile menu`); }
       if (!payload.staff.registrationNumber) {
         $('#access-title').textContent = 'Registration number unavailable';
         $('#access-message').textContent = 'Your account has no active staff registration number. Contact an administrator.';

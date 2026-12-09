@@ -55,38 +55,52 @@
     parent.append(element);
   }
   function renderStats(overview) {
+    const orders = overview.shipments.orders || {};
+    const dailyAverage = Number(orders.weekly || 0) / 7;
+    const cadence = Number(orders.daily || 0) > dailyAverage * 1.1 ? 'Above 7-day average' : Number(orders.daily || 0) < dailyAverage * .9 ? 'Below 7-day average' : 'In line with 7-day average';
+    const riderCoverage = overview.riders.registered ? `${Math.round((Number(overview.riders.active || 0) / Number(overview.riders.registered)) * 100)}% active coverage` : 'No registered riders';
     const stats = [
-      ['Total shipments', overview.shipments.total], ['Active deliveries', overview.shipments.active],
-      ['Delivered', overview.shipments.completed], ['Active riders', overview.riders.active],
-      ['Active vendors', overview.vendors.active], ['Open issues', overview.issues.open],
-      ['Success rate', overview.deliverySuccess.rate == null ? '—' : `${overview.deliverySuccess.rate}%`],
-      ['Orders this month', overview.shipments.orders.monthly],
+      ['Total shipments', overview.shipments.total, 'All recorded shipments'], ['Active deliveries', overview.shipments.active, 'Current delivery queue'],
+      ['Delivered', overview.shipments.completed, 'Completed outcomes'], ['Active riders', overview.riders.active, riderCoverage],
+      ['Active vendors', overview.vendors.active, `${overview.vendors.registered || 0} registered partners`], ['Open issues', overview.issues.open, 'Needs attention'],
+      ['Success rate', overview.deliverySuccess.rate == null ? '—' : `${overview.deliverySuccess.rate}%`, overview.deliverySuccess.rate == null ? 'No completed deliveries' : overview.deliverySuccess.rate >= 90 ? 'On target' : 'Needs review'],
+      ['Orders this month', orders.monthly, cadence],
     ];
     const host = $('#stats');
     host.textContent = '';
-    for (const [label, value] of stats) {
+    for (const [label, value, meta] of stats) {
       const card = document.createElement('article');
       card.className = 'panel stat';
       const strong = document.createElement('strong');
       strong.textContent = String(value);
       const small = document.createElement('small');
       small.textContent = label;
-      card.append(strong, small);
+      const trend = document.createElement('span');
+      trend.className = 'kpi-trend';
+      trend.textContent = meta;
+      card.append(strong, small, trend);
       host.append(card);
     }
   }
-  function chartBars(host, values, labels, colour = '#007bff') {
-    if (!host) return;
-    host.textContent = '';
-    const max = Math.max(1, ...values.map(value => Number(value) || 0));
-    values.forEach((value, index) => {
-      const rowEl = document.createElement('div'); rowEl.className = 'chart-bar-row';
-      const label = document.createElement('span'); label.textContent = labels[index];
-      const track = document.createElement('span'); track.className = 'chart-bar-track';
-      const fill = document.createElement('span'); fill.className = 'chart-bar-fill'; fill.style.width = `${Math.round(((Number(value) || 0) / max) * 100)}%`; fill.style.background = colour;
-      track.append(fill); const number = document.createElement('strong'); number.textContent = Number(value || 0).toLocaleString('en-NG');
-      rowEl.append(label, track, number); host.append(rowEl);
-    });
+  const svgNS = 'http://www.w3.org/2000/svg';
+  function svgElement(name, attrs = {}) { const element = document.createElementNS(svgNS, name); for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value)); return element; }
+  function tooltip(host, label, value, x, y) { let tip = host.querySelector('.chart-tooltip'); if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tooltip'; host.append(tip); } tip.innerHTML = `<strong>${esc(label)}</strong><small>${Number(value || 0).toLocaleString('en-NG')} confirmed</small>`; tip.style.left = `${Math.max(8, Math.min(host.clientWidth - 140, x))}px`; tip.style.top = `${Math.max(8, y)}px`; tip.hidden = false; }
+  function hideTooltip(host) { const tip = host.querySelector('.chart-tooltip'); if (tip) tip.hidden = true; }
+  function chartFrame(host) { host.textContent = ''; const svg = svgElement('svg', {viewBox:'0 0 640 240', role:'presentation', focusable:'false'}); host.append(svg); return svg; }
+  function chartPointEvents(host, element, label, value, x, y) { element.addEventListener('mouseenter', () => tooltip(host, label, value, x, y)); element.addEventListener('mouseleave', () => hideTooltip(host)); element.addEventListener('focus', () => tooltip(host, label, value, x, y)); element.addEventListener('blur', () => hideTooltip(host)); }
+  function lineChart(host, rows) {
+    const svg = chartFrame(host); const values = rows.map(row => Number(row.value) || 0); const max = Math.max(1, ...values); const left = 48; const right = 610; const top = 24; const bottom = 188; const step = rows.length > 1 ? (right - left) / (rows.length - 1) : 0;
+    [0,.5,1].forEach(ratio => { const y = bottom - (bottom - top) * ratio; svg.append(svgElement('line',{x1:left,x2:right,y1:y,y2:y,class:'chart-gridline'})); const text = svgElement('text',{x:0,y:y+4,class:'chart-axis-label'}); text.textContent = Math.round(max * ratio).toLocaleString('en-NG'); svg.append(text); });
+    const points = rows.map((row,index) => ({...row,x:rows.length === 1 ? (left+right)/2 : left + step * index,y:bottom - ((Number(row.value)||0)/max)*(bottom-top)}));
+    if (points.length) { const line = points.map((point,index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' '); const area = `${line} L ${points.at(-1).x} ${bottom} L ${points[0].x} ${bottom} Z`; svg.append(svgElement('path',{d:area,class:'chart-area'}),svgElement('path',{d:line,class:'chart-line'})); }
+    points.forEach(point => { const circle = svgElement('circle',{cx:point.x,cy:point.y,r:5,class:'chart-point',tabindex:0,'aria-label':`${point.label}: ${point.value}`}); svg.append(circle); chartPointEvents(host,circle,point.label,point.value,point.x/640*host.clientWidth,point.y/240*230); const label = svgElement('text',{x:point.x,y:218,class:'chart-axis-label','text-anchor':'middle'}); label.textContent = point.label; svg.append(label); });
+  }
+  function doughnutChart(host, rows, centreLabel) {
+    const svg = chartFrame(host); svg.setAttribute('viewBox','0 0 320 240'); const group = svgElement('g',{transform:'translate(122 120)'}); const radius = 72; const circumference = 2 * Math.PI * radius; const total = Math.max(1, rows.reduce((sum,row) => sum + (Number(row.value) || 0),0)); let offset = 0; const colours = ['#007bff','#ffea00','#ffffff'];
+    group.append(svgElement('circle',{r:radius,class:'donut-track'})); rows.forEach((row,index) => { const value = Number(row.value) || 0; const segment = svgElement('circle',{r:radius,class:'donut-segment',stroke:colours[index % colours.length],'stroke-dasharray':`${(value/total)*circumference} ${circumference}`,'stroke-dashoffset':-offset,tabindex:0,'aria-label':`${row.label}: ${value}`}); group.append(segment); chartPointEvents(host,segment,row.label,value,190,60 + index * 26); offset += (value/total)*circumference; }); const valueText = svgElement('text',{x:0,y:-2,class:'donut-center-value'}); valueText.textContent = centreLabel; const labelText = svgElement('text',{x:0,y:18,class:'donut-center-label'}); labelText.textContent = 'success rate'; group.append(valueText,labelText); svg.append(group); const legend = document.createElement('div'); legend.className = 'chart-legend'; rows.forEach((row,index) => { const item = document.createElement('button'); item.type='button'; item.className='chart-legend-item'; item.setAttribute('aria-pressed','false'); const swatch = document.createElement('span'); swatch.className=`legend-swatch${index === 1 ? ' yellow' : index === 2 ? ' white' : ''}`; const label=document.createElement('span'); label.textContent=`${row.label} · ${row.value}`; item.append(swatch,label); item.addEventListener('click',()=>{item.setAttribute('aria-pressed',String(item.getAttribute('aria-pressed') !== 'true'));}); legend.append(item); }); host.append(legend);
+  }
+  function barChart(host, rows, colour = '#007bff') {
+    const svg = chartFrame(host); const values = rows.map(row => Number(row.value) || 0); const max = Math.max(1, ...values); const left = 44; const right = 614; const top = 24; const bottom = 184; const slot = rows.length ? (right-left)/rows.length : right-left; [0,.5,1].forEach(ratio => { const y=bottom-(bottom-top)*ratio; svg.append(svgElement('line',{x1:left,x2:right,y1:y,y2:y,class:'chart-gridline'})); }); rows.forEach((row,index)=>{const value=Number(row.value)||0; const height=(value/max)*(bottom-top); const x=left+slot*index+slot*.2; const rect=svgElement('rect',{x,y:bottom-height,width:slot*.6,height:Math.max(2,height),rx:5,class:'bar-column',fill:colour,tabindex:0,'aria-label':`${row.label}: ${value}`}); svg.append(rect); chartPointEvents(host,rect,row.label,value,x/640*host.clientWidth,(bottom-height)/240*230); const label=svgElement('text',{x:x+slot*.3,y:214,class:'chart-axis-label','text-anchor':'middle'}); label.textContent=String(row.label).slice(0,12); svg.append(label); });
   }
   function chartTable(host, rows) {
     if (!host) return;
@@ -100,18 +114,18 @@
     latestOverview = overview; latestOperations = operations;
     const orders = overview?.shipments?.orders || {};
     const selected = orders.range == null ? null : orders.range;
-    chartBars($('#volume-chart'), selected == null ? [orders.daily, orders.weekly, orders.monthly] : [selected, orders.weekly, orders.monthly], selected == null ? ['Last 24 hours', 'Last 7 days', 'Last 30 days'] : ['Selected range', 'Last 7 days', 'Last 30 days'], '#007bff');
+    lineChart($('#volume-chart'), selected == null ? [{label:'24h',value:orders.daily},{label:'7d',value:orders.weekly},{label:'30d',value:orders.monthly}] : [{label:'Selected',value:selected},{label:'7d',value:orders.weekly},{label:'30d',value:orders.monthly}]);
     chartTable($('#volume-table'), selected == null ? [['Last 24 hours', orders.daily || 0], ['Last 7 days', orders.weekly || 0], ['Last 30 days', orders.monthly || 0]] : [['Selected range', selected], ['Last 7 days', orders.weekly || 0], ['Last 30 days', orders.monthly || 0]]);
     const delivered = overview?.deliverySuccess?.delivered || 0;
     const failed = overview?.shipments?.failed || 0;
     const active = overview?.shipments?.active || 0;
-    chartBars($('#delivery-chart'), [delivered, active, failed], ['Delivered', 'In progress', 'Failed / returned'], '#ffea00');
+    doughnutChart($('#delivery-chart'), [{label:'Delivered',value:delivered},{label:'In progress',value:active},{label:'Failed / returned',value:failed}], overview?.deliverySuccess?.rate == null ? '—' : `${overview.deliverySuccess.rate}%`);
     chartTable($('#delivery-table'), [['Success rate', overview?.deliverySuccess?.rate == null ? 'No completed deliveries yet' : `${overview.deliverySuccess.rate}%`], ['Delivered', delivered], ['Failed / returned', failed]]);
     const riders = (operations?.riders || []).slice(0, 6);
-    chartBars($('#staff-chart'), riders.map(item => item.workload?.activeAssigned || 0), riders.map(item => item.displayName || 'Field worker'), '#007bff');
+    barChart($('#staff-chart'), riders.map(item => ({label:item.displayName || 'Field worker',value:item.workload?.activeAssigned || 0})), '#007bff');
     chartTable($('#staff-table'), riders.length ? riders.map(item => [item.displayName || 'Field worker', `${item.workload?.activeAssigned || 0} active`]) : [['Staff workload', 'No active assignments yet']]);
     const vendorRows = [['Active vendors', overview?.vendors?.active || 0], ['Registered vendors', overview?.vendors?.registered || 0], ['Recent orders', (operations?.vendorOrders || []).length]];
-    chartBars($('#vendor-chart'), vendorRows.map(([, value]) => value), vendorRows.map(([label]) => label), '#ffea00');
+    barChart($('#vendor-chart'), vendorRows.map(([label,value]) => ({label,value})), '#ffea00');
     chartTable($('#vendor-table'), vendorRows);
   }
   function renderActivityList(host, items) {
@@ -191,10 +205,16 @@
     } catch (error) { showSessionActions(error.kind === 'auth' || error.kind === 'forbidden'); notice(error.message); }
     finally { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => { if (!document.hidden) refresh(); }, 20000); }
   }
-  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
-    document.querySelectorAll('[data-view]').forEach(item => item.setAttribute('aria-selected', String(item === button)));
-    document.querySelectorAll('.view').forEach(view => { view.hidden = view.id !== button.dataset.view; });
-  }));
+  const sidebar = $('#ceo-sidebar');
+  const sidebarToggle = $('#sidebar-toggle');
+  const sidebarScrim = $('#sidebar-scrim');
+  const closeSidebar = () => { sidebar?.classList.remove('is-open'); sidebarToggle?.setAttribute('aria-expanded','false'); sidebarToggle?.setAttribute('aria-label','Open executive navigation'); if (sidebarScrim) sidebarScrim.hidden = true; };
+  const openSidebar = () => { sidebar?.classList.add('is-open'); sidebarToggle?.setAttribute('aria-expanded','true'); sidebarToggle?.setAttribute('aria-label','Close executive navigation'); if (sidebarScrim) sidebarScrim.hidden = false; };
+  sidebarToggle?.addEventListener('click', () => sidebar?.classList.contains('is-open') ? closeSidebar() : openSidebar());
+  sidebarScrim?.addEventListener('click', closeSidebar);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSidebar(); });
+  const setView = button => { document.querySelectorAll('[data-view]').forEach(item => item.setAttribute('aria-selected', String(item === button))); document.querySelectorAll('.view').forEach(view => { view.hidden = view.id !== button.dataset.view; }); closeSidebar(); };
+  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => setView(button)));
   $('#activity-filter').addEventListener('submit', async event => {
     event.preventDefault();
     const params = new URLSearchParams(new FormData(event.currentTarget));
@@ -213,7 +233,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   refresh();
   const notificationScript = document.createElement('script');
-  notificationScript.src = '/scripts/portal-notifications.js?v=phase7';
+  notificationScript.src = '/scripts/portal-notifications.js?v=phase7c';
   notificationScript.defer = true;
   document.head.append(notificationScript);
 })();

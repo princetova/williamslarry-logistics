@@ -1,4 +1,8 @@
 (()=>{
+  const phase7Styles=document.createElement('link'); phase7Styles.rel='stylesheet'; phase7Styles.href='/styles/phase7-portals.css?v=phase7'; document.head.append(phase7Styles);
+  const brandStyles=document.createElement('link'); brandStyles.rel='stylesheet'; brandStyles.href='/styles/phase7-brand.css?v=phase7'; document.head.append(brandStyles);
+  const themeScript=document.createElement('script'); themeScript.src='/scripts/theme-toggle.js?v=phase7c'; themeScript.defer=true; document.head.append(themeScript);
+  document.body.classList.add('vendor-page');
   const $=selector=>document.querySelector(selector);
   const notice=message=>{const node=$('#notice');if(node){node.hidden=false;node.textContent=message;}};
   const esc=value=>String(value??'').replace(/[&<>\"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[char]));
@@ -11,5 +15,6 @@
   async function load(){try{const dash=await api('/api/vendor/dashboard');const s=dash.statistics;document.querySelectorAll('#stats strong').forEach((el,i)=>el.textContent=[s.totalOrders,s.awaitingConfirmation,s.inTransit,s.delivered][i]);renderFinancials(dash.financials);const list=await api('/api/vendor/orders?limit=20&offset=0');renderOrders(list.items||[]);}catch(error){notice(error.message);}finally{clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{if(!document.hidden)load();},20000);}}
   $('#order-form')?.addEventListener('submit',async event=>{event.preventDefault();const form=new FormData(event.currentTarget);const order=Object.fromEntries(form);order.quantity=Number(order.quantity);order.productPriceKobo=Number(order.productPriceKobo);order.prepaidAmountKobo=0;order.idempotencyKey=crypto.randomUUID();order.items=[{productName:order.productName,description:'',quantity:order.quantity,productPriceKobo:order.productPriceKobo}];delete order.productName;delete order.quantity;delete order.productPriceKobo;try{await api('/api/vendor/orders',{method:'POST',headers:{'content-type':'application/json','origin':location.origin},body:JSON.stringify(order)});event.currentTarget.reset();notice('Order submitted. Delivery pricing remains subject to company approval.');load();}catch(error){notice(error.message);}});
   window.addEventListener('online',load);window.addEventListener('focus',load);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});load();
-  const notificationScript=document.createElement('script');notificationScript.src='/scripts/portal-notifications.js?v=phase7';notificationScript.defer=true;document.head.append(notificationScript);
+  const notificationScript=document.createElement('script');notificationScript.src='/scripts/portal-notifications.js?v=phase7c';notificationScript.defer=true;document.head.append(notificationScript);
+  const profileScript=document.createElement('script');profileScript.src='/scripts/profile-picture.js?v=phase7';profileScript.defer=true;document.head.append(profileScript);
 })();

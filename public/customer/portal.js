@@ -1,4 +1,8 @@
 (() => {
+  const phase7Styles = document.createElement('link'); phase7Styles.rel = 'stylesheet'; phase7Styles.href = '../styles/phase7-portals.css?v=phase7'; document.head.append(phase7Styles);
+  const brandStyles = document.createElement('link'); brandStyles.rel = 'stylesheet'; brandStyles.href = '../styles/phase7-brand.css?v=phase7'; document.head.append(brandStyles);
+  const themeScript = document.createElement('script'); themeScript.src = '../scripts/theme-toggle.js?v=phase7c'; themeScript.defer = true; document.head.append(themeScript);
+  document.body.classList.add('portal-page');
   const $ = selector => document.querySelector(selector);
   const notice = $('#portal-message');
   const views = [...document.querySelectorAll('.portal-view')];
@@ -54,21 +58,21 @@
     }
   });
   async function me() {
-    try { const {customer} = await api('/me'); $('#customer-name').textContent = customer.name; $('#account-email').textContent = customer.email; $('#request-sender').value = customer.name; $('#request-email').value = customer.email; }
-    catch (error) { show(error.message); }
+    try { const payload = await api('/me'); const customer = payload.customer || payload.user || {}; const name = customer.name || customer.displayName || 'there'; const email = customer.email || ''; $('#customer-name').textContent = name; $('#account-email').textContent = email; $('#request-sender').value = name; $('#request-email').value = email; }
+    catch (error) { $('#customer-name').textContent = 'there'; show(error.message || 'Your customer profile is temporarily unavailable.'); }
   }
   async function dashboard() {
     try {
-      const data = await api('/dashboard');
-      ensureNotificationBell(); updateNotificationBadge(data.notifications);
-      $('#stat-active').textContent = data.statistics.activeDeliveries; $('#stat-pending').textContent = data.statistics.pendingRequests; $('#stat-completed').textContent = data.statistics.completedDeliveries;
+      const data = await api('/dashboard'); const statistics = data.statistics || {}; const recentActivity = Array.isArray(data.recentActivity) ? data.recentActivity : []; const dashboardNotifications = Array.isArray(data.notifications) ? data.notifications : [];
+      ensureNotificationBell(); updateNotificationBadge(dashboardNotifications);
+      $('#stat-active').textContent = statistics.activeDeliveries ?? 0; $('#stat-pending').textContent = statistics.pendingRequests ?? 0; $('#stat-completed').textContent = statistics.completedDeliveries ?? 0;
       const recent = $('#recent-activity'); recent.replaceChildren();
-      if (!data.recentActivity.length) recent.textContent = 'No shipment activity yet. Your linked deliveries will appear here.';
-      for (const row of data.recentActivity) recent.append(element('article','feed-row',`${row.current_status} · ${row.tracking_number} · ${row.destination_public || 'Shipment update'}`));
+      if (!recentActivity.length) recent.textContent = 'No shipment activity yet. Your linked deliveries will appear here.';
+      for (const row of recentActivity) recent.append(element('article','feed-row',`${row.current_status || row.status || 'Update'} · ${row.tracking_number || row.trackingNumber || 'Shipment'} · ${row.destination_public || row.destination || 'Shipment update'}`));
       const preview = $('#preview-notifications'); preview.replaceChildren();
-      if (!data.notifications.length) preview.textContent = 'You have no notifications yet.';
-      for (const item of data.notifications) preview.append(notificationRow(item, true));
-    } catch (error) { show(error.message); }
+      if (!dashboardNotifications.length) preview.textContent = 'You have no notifications yet.';
+      for (const item of dashboardNotifications) preview.append(notificationRow(item, true));
+    } catch (error) { $('#stat-active').textContent = '—'; $('#stat-pending').textContent = '—'; $('#stat-completed').textContent = '—'; show(error.message || 'Your dashboard is temporarily unavailable.'); }
   }
   async function shipments(reset = false) {
     const target = $('#shipments-list'); if (reset) { state.offset = 0; state.hasMore = true; target.replaceChildren(element('p','list-empty','Loading shipments…')); }
@@ -111,4 +115,5 @@
   async function profile(){try{const {profile}=await api('/profile');const form=$('#profile-form');form.elements.accountType.value=profile.accountType;form.elements.businessName.value=profile.businessName||'';form.elements.phone.value=profile.phone||'';}catch(error){show(error.message);}}
   $('#profile-form').addEventListener('submit',async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(event.currentTarget));try{await api('/profile',{method:'PATCH',body:JSON.stringify(values)});show('Your profile was updated.');}catch(error){show(error.message);}});
   ensureNotificationBell(); me();dashboard();
+  const profileScript=document.createElement('script');profileScript.src='../scripts/profile-picture.js?v=phase7';profileScript.defer=true;document.head.append(profileScript);
 })();
