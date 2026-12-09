@@ -5,6 +5,7 @@
  */
 window.WLLGoogleReviews = {
   source: 'manual-verified-snapshot',
+  publicationStatus: 'draft_pending_republication_permission',
   snapshotDate: '2026-12-09',
   rating: 4.9,
   reviewCount: 36,

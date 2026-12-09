@@ -17,7 +17,8 @@
   const toggle = root.querySelector('[data-reviews-toggle]');
   if (!stage) return;
 
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  const previewMotion = window.location.hostname === '127.0.0.1' && new URLSearchParams(window.location.search).get('motion') === 'on';
+  const reduced = !previewMotion && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   const localConfig = window.WLLGoogleReviews && typeof window.WLLGoogleReviews === 'object'
     ? window.WLLGoogleReviews : {};
   let currentIndex = 0;
@@ -37,6 +38,24 @@
   const initials = name => String(name || '?').trim().split(/\s+/).slice(0, 2)
     .map(part => part[0]).join('').toUpperCase() || '?';
 
+  const normalizeReview = (item, allowDraft = false) => {
+    if (!item || typeof item !== 'object') return null;
+    if (item.permissionConfirmed !== true && !(allowDraft && item.previewDraft === true)) return null;
+    const reviewerName = String(item.reviewerName || item.name || '').trim();
+    const rating = Number(item.rating);
+    if (!reviewerName || !Number.isInteger(rating) || rating < 1 || rating > 5) return null;
+    const text = typeof item.text === 'string' ? item.text.trim() : '';
+    return {
+      ...item,
+      reviewerName,
+      rating,
+      text,
+      date: item.dateLabel || item.date || '',
+      attributionStatus: item.attributionStatus || '',
+      sourceLabel: item.sourceLabel || '',
+    };
+  };
+
   const stars = rating => {
     const score = Math.max(1, Math.min(5, Number(rating) || 5));
     return `${'★'.repeat(score)}${'☆'.repeat(5 - score)}`;
@@ -46,7 +65,7 @@
   const start = () => {
     stop();
     if (!paused && !reduced && reviews.length > 1) {
-      timer = window.setInterval(() => transitionTo((currentIndex + 1) % reviews.length), 6000);
+      timer = window.setInterval(() => transitionTo((currentIndex + 1) % reviews.length), 5000);
     }
   };
 
@@ -79,13 +98,25 @@
     score.className = 'reviews-stars review-slide-stars';
     score.textContent = stars(item.rating);
     score.setAttribute('aria-label', `${item.rating} out of 5 stars`);
-    const quote = document.createElement('blockquote'); quote.textContent = item.text;
-    article.append(header, score, quote);
+    const quote = document.createElement('blockquote');
+    quote.textContent = item.text || 'No written comment supplied.';
+    if (item.contentStatus === 'excerpt') {
+      const excerpt = document.createElement('small'); excerpt.className = 'review-content-label'; excerpt.textContent = 'Excerpt from the supplied review';
+      article.append(header, score, excerpt, quote);
+    } else {
+      article.append(header, score, quote);
+    }
+    if (item.attributionStatus === 'pending') {
+      const attribution = document.createElement('small');
+      attribution.className = 'review-content-label';
+      attribution.textContent = 'Attribution pending verification';
+      article.append(attribution);
+    }
     const sourceUrl = safeExternalUrl(item.sourceUrl);
     if (sourceUrl) {
       const source = document.createElement('a');
       source.className = 'review-source-link'; source.href = sourceUrl; source.target = '_blank'; source.rel = 'noopener noreferrer';
-      source.textContent = 'View original Google review ↗';
+      source.textContent = item.sourceLabel || (item.sourceUrl ? 'View original Google review ↗' : 'View Google Business Profile ↗');
       article.append(source);
     }
     return article;
@@ -104,7 +135,6 @@
     window.setTimeout(() => {
       outgoing?.remove();
       currentSlide = incoming;
-      incoming.focus({preventScroll: true});
     }, reduced ? 0 : 720);
   };
 
@@ -120,6 +150,7 @@
   const applyPayload = payload => {
     const config = payload && typeof payload === 'object' ? payload : {};
     const syntheticPreview = config.source === 'synthetic-local-preview';
+    const draftPreview = config.source === 'draft-internal-preview';
     const profileUrl = safeExternalUrl(config.profileUrl || localConfig.profileUrl) || fallbackProfileUrl;
     reviewUrl = safeExternalUrl(config.reviewUrl || localConfig.reviewUrl) || fallbackReviewUrl;
     if (profileLink) profileLink.href = profileUrl;
@@ -133,7 +164,7 @@
       }
     }
     const configuredReviews = Array.isArray(config.reviews) ? config.reviews : [];
-    reviews = configuredReviews.filter(item => item && item.text && item.reviewerName && Number(item.rating) >= 1 && Number(item.rating) <= 5);
+    reviews = configuredReviews.map(item => normalizeReview(item, draftPreview)).filter(Boolean);
     const snapshotDate = config.snapshotDate || localConfig.snapshotDate || '2026-12-09';
     if (Number.isFinite(Number(config.rating))) {
       if (ratingNode) ratingNode.textContent = Number(config.rating).toFixed(1);
@@ -142,9 +173,14 @@
     if (Number.isInteger(Number(config.reviewCount))) {
       if (countNode) countNode.textContent = `${Number(config.reviewCount)} Google reviews · snapshot ${snapshotDate}`;
     } else if (countNode) countNode.textContent = reviews.length ? `${reviews.length} permissioned testimonials` : `Google snapshot · ${snapshotDate}`;
-    if (verified) verified.textContent = syntheticPreview ? 'Synthetic preview' : (reviews.length ? 'Permissioned testimonials' : 'Manual snapshot');
+    if (verified) verified.textContent = syntheticPreview ? 'Synthetic preview' : (draftPreview ? 'Draft internal preview' : (reviews.length ? 'Permissioned testimonials' : 'Manual snapshot'));
     if (reviews.length) {
-      if (note) { note.hidden = !syntheticPreview; note.textContent = syntheticPreview ? 'Synthetic local preview — not production data.' : 'Testimonials are published with permission and retain their original Google links.'; }
+      if (note) {
+        note.hidden = !syntheticPreview && !draftPreview;
+        note.textContent = syntheticPreview
+          ? 'Synthetic local preview — not production data.'
+          : (draftPreview ? 'Internal draft preview — not production data. Publication permission and joined attribution verification are still pending.' : 'Testimonials are published with permission and retain their original Google links.');
+      }
       currentIndex = -1; stage.replaceChildren(); currentSlide = null; transitionTo(0); start();
     } else {
       if (note) note.hidden = false;

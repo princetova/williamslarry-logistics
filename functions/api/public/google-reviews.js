@@ -28,6 +28,7 @@ function safeReview(item) {
     date: typeof item.date === 'string' ? item.date.trim().slice(0, 80) : '',
     avatarUrl: safeUrl(item.avatarUrl),
     sourceUrl: safeUrl(item.sourceUrl),
+    permissionConfirmed: item.permissionConfirmed === true,
   };
 }
 
