@@ -54,6 +54,67 @@
     element.append(heading, description);
     parent.append(element);
   }
+  const trackingUrl = reference => {
+    const url = new URL('/track-shipment.html', window.location.origin);
+    url.searchParams.set('tracking', String(reference || ''));
+    return url.href;
+  };
+  async function copyTracking(reference, status) {
+    const value = String(reference || '');
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+      else throw new Error('Clipboard unavailable');
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = value; textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed'; textarea.style.opacity = '0';
+      document.body.append(textarea); textarea.select();
+      try { document.execCommand('copy'); } catch { /* clipboard fallback is best effort */ }
+      textarea.remove();
+    }
+    if (status) {
+      status.textContent = 'Copied';
+      status.classList.add('is-visible');
+      window.setTimeout(() => { status.textContent = ''; status.classList.remove('is-visible'); }, 1800);
+    }
+  }
+  function trackingControl(reference) {
+    if (!reference) return null;
+    const value = String(reference);
+    const wrap = document.createElement('div'); wrap.className = 'tracking-reference';
+    const link = document.createElement('a');
+    link.className = 'tracking-link'; link.href = trackingUrl(value); link.textContent = value;
+    link.target = '_blank'; link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', `Open tracking page for ${value}`);
+    const copy = document.createElement('button');
+    copy.type = 'button'; copy.className = 'tracking-copy'; copy.textContent = 'Copy';
+    copy.setAttribute('aria-label', `Copy tracking reference ${value}`);
+    const status = document.createElement('span'); status.className = 'tracking-copy-status'; status.setAttribute('aria-live', 'polite');
+    copy.addEventListener('click', () => copyTracking(value, status));
+    wrap.append(link, copy, status);
+    return wrap;
+  }
+  function shipmentCard(item) {
+    const card = document.createElement('article'); card.className = 'shipment-row';
+    const head = document.createElement('div'); head.className = 'shipment-row-head';
+    head.append(trackingControl(item.trackingNumber));
+    const status = document.createElement('span'); status.className = 'shipment-status';
+    status.textContent = item.currentStatus || item.status || 'Status unavailable';
+    head.append(status); card.append(head);
+    const meta = document.createElement('div'); meta.className = 'shipment-meta-grid';
+    const fields = [
+      ['Route', `${item.origin || 'Origin pending'} → ${item.destination || 'Destination pending'}`],
+      ['Assigned rider', item.assignedStaff ? `${item.assignedStaff.displayName || 'Assigned'}${item.assignedStaff.registrationNumber ? ` · ${item.assignedStaff.registrationNumber}` : ''}` : 'Unassigned'],
+      ['Latest update', item.latestUpdate || item.statusUpdatedAt || item.updatedAt || item.currentStatus || item.status || 'Awaiting update'],
+    ];
+    for (const [label, value] of fields) {
+      const cell = document.createElement('div'); cell.className = 'shipment-meta-cell';
+      const caption = document.createElement('span'); caption.className = 'shipment-meta-label'; caption.textContent = label;
+      const text = document.createElement('strong'); text.className = 'shipment-meta-value'; text.textContent = String(value);
+      cell.append(caption, text); meta.append(cell);
+    }
+    card.append(meta); return card;
+  }
   function renderStats(overview) {
     const orders = overview.shipments.orders || {};
     const dailyAverage = Number(orders.weekly || 0) / 7;
@@ -143,6 +204,8 @@
       const meta = document.createElement('small'); meta.textContent = `${role} · ${date(item.createdAt)}`;
       const action = document.createElement('p'); action.textContent = `${item.action || 'Activity'}${item.resourceType ? ` · ${item.resourceType}/${item.resourceId || '—'}` : ''}`;
       body.append(heading, meta, action);
+      const tracking = item.trackingNumber || item.details?.trackingNumber || (/^WLL-/i.test(String(item.resourceId || '')) ? item.resourceId : '');
+      if (tracking) body.append(trackingControl(tracking));
       if (item.details && Object.keys(item.details).length) { const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'View authorized details'; const pre = document.createElement('pre'); pre.textContent = JSON.stringify(item.details, null, 2); details.append(summary, pre); body.append(details); }
       entry.append(avatar, body); host.append(entry);
     }
@@ -171,9 +234,7 @@
   function renderOperations(operations) {
     const shipmentHost = $('#shipments');
     shipmentHost.textContent = '';
-    for (const item of operations.shipments) {
-      row(shipmentHost, item.trackingNumber, `${item.status} · ${item.origin} → ${item.destination}${item.assignedStaff ? ` · ${item.assignedStaff.displayName}${item.assignedStaff.registrationNumber ? ` (${item.assignedStaff.registrationNumber})` : ''}` : ''}`);
-    }
+    for (const item of operations.shipments) shipmentHost.append(shipmentCard(item));
     if (!operations.shipments.length) shipmentHost.textContent = 'No shipments recorded.';
     const riderHost = $('#riders');
     riderHost.textContent = '';

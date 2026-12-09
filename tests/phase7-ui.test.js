@@ -144,3 +144,18 @@ test('Phase 7 acceptance pass keeps theme controls grouped and readable', async 
   assert.match(notifications, /document\.querySelector\('\.top-actions'\) \|\| document\.querySelector\('\.ceo-account'/);
   assert.match(notifications, /const controlGroup = segment === 'ceo'/);
 });
+
+test('CEO operations prioritise clickable tracking references and consistent shipment metadata', async () => {
+  const script = await read('public/ceo/ceo.js');
+  const css = await read('public/ceo/ceo.css');
+  assert.match(script, /trackingUrl/);
+  assert.match(script, /navigator\.clipboard/);
+  assert.match(script, /tracking-copy/);
+  assert.match(script, /shipmentCard/);
+  assert.match(script, /latestUpdate/);
+  assert.match(script, /trackingNumber \|\| item\.details\?\.trackingNumber/);
+  assert.match(css, /\.shipment-meta-grid/);
+  assert.match(css, /\.tracking-link\{color:var\(--blue\);font-size:clamp\(20px/);
+  assert.match(css, /\.ceo-content>\.view:not\(\[hidden\]\)\{display:grid/);
+  assert.match(css, /@media\(max-width:680px\).*\.tracking-link\{font-size:clamp\(18px/s);
+});
