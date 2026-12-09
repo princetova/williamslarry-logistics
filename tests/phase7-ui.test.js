@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+const exists = path => access(new URL(`../${path}`, import.meta.url)).then(() => true, () => false);
 
 test('Phase 7 CEO shell exposes server-driven analytics and executive context', async () => {
   const html = await read('public/ceo/index.html');
@@ -42,4 +43,16 @@ test('Phase 7 portal cache busting is present without changing API/auth contract
   }
   assert.match(await read('public/scripts/portal-notifications.js'), /data-icon="bell"/);
   assert.match(await read('public/scripts/portal-notifications.js'), /querySelector\('\.portal-notifications'\)/);
+});
+
+test('clean UI release keeps initials fallback and excludes unapproved profile storage', async () => {
+  for (const file of ['public/admin/index.html', 'public/ceo/index.html', 'public/staff/index.html']) {
+    assert.doesNotMatch(await read(file), /profile-picture\.js/);
+  }
+  for (const file of ['public/customer/portal.js', 'public/vendor/vendor.js']) {
+    assert.doesNotMatch(await read(file), /profile-picture\.js/);
+  }
+  assert.equal(await exists('migrations/0013_profile_images.sql'), false);
+  assert.match(await read('public/ceo/ceo.js'), /tracking-copy/);
+  assert.match(await read('public/ceo/ceo.css'), /\.tracking-link\{color:var\(--blue\);font-size:clamp\(20px/);
 });

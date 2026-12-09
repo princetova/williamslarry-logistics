@@ -115,5 +115,4 @@
   async function profile(){try{const {profile}=await api('/profile');const form=$('#profile-form');form.elements.accountType.value=profile.accountType;form.elements.businessName.value=profile.businessName||'';form.elements.phone.value=profile.phone||'';}catch(error){show(error.message);}}
   $('#profile-form').addEventListener('submit',async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(event.currentTarget));try{await api('/profile',{method:'PATCH',body:JSON.stringify(values)});show('Your profile was updated.');}catch(error){show(error.message);}});
   ensureNotificationBell(); me();dashboard();
-  const profileScript=document.createElement('script');profileScript.src='../scripts/profile-picture.js?v=phase7';profileScript.defer=true;document.head.append(profileScript);
 })();
