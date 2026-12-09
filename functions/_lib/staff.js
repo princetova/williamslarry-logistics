@@ -92,19 +92,51 @@ function ownerAuthority(actor) {
 
 async function findDuplicateIdentity(db, values) {
   const registrationEnabled = await hasStaffRegistrationColumn(db);
+  const archiveEnabled = await hasStaffArchiveColumns(db);
   const registrationSelect = registrationEnabled ? ', registration_number' : ', NULL AS registration_number';
-  const direct = await db.prepare(`SELECT id, display_name, role, active${registrationSelect}
-    FROM staff_accounts WHERE lower(email) = lower(?) OR access_subject = ? LIMIT 1`)
-    .bind(values.email, values.accessSubject).first();
-  if (direct) return direct;
+  const archiveSelect = archiveEnabled ? ', archived_at' : ', NULL AS archived_at';
+  const emailMatch = await db.prepare(`SELECT id, display_name, role, active${archiveSelect}${registrationSelect}
+    FROM staff_accounts WHERE lower(email) = lower(?) LIMIT 1`)
+    .bind(values.email).first();
+  if (emailMatch) return {...emailMatch, conflict: emailMatch.archived_at ? 'archived_email' : 'email'};
+  const archivedEmailMatch = await db.prepare(`SELECT id, display_name, role, active${archiveSelect}${registrationSelect}
+    FROM staff_accounts WHERE lower(archived_original_email) = lower(?) LIMIT 1`)
+    .bind(values.email).first().catch(() => null);
+  if (archivedEmailMatch) return {...archivedEmailMatch, conflict: 'archived_email'};
+  const subjectMatch = await db.prepare(`SELECT id, display_name, role, active${archiveSelect}${registrationSelect}
+    FROM staff_accounts WHERE access_subject = ? LIMIT 1`)
+    .bind(values.accessSubject).first();
+  if (subjectMatch) return {...subjectMatch, conflict: subjectMatch.archived_at ? 'archived_subject' : 'access_subject'};
   try {
-    return await db.prepare(`SELECT staff_id AS id, NULL AS display_name, NULL AS role,
-      1 AS active, NULL AS registration_number FROM staff_identity_aliases
-      WHERE (lower(email) = lower(?) OR access_subject = ?) AND revoked_at IS NULL LIMIT 1`)
-      .bind(values.email, values.accessSubject).first();
+    const aliasEmail = await db.prepare(`SELECT a.staff_id AS id, a.email, a.access_subject,
+      s.display_name, s.role, s.active, s.archived_at${registrationSelect}
+      FROM staff_identity_aliases a JOIN staff_accounts s ON s.id = a.staff_id
+      WHERE lower(a.email) = lower(?) AND a.revoked_at IS NULL LIMIT 1`)
+      .bind(values.email).first();
+    if (aliasEmail) return {...aliasEmail, conflict: 'archived_email'};
+    const aliasSubject = await db.prepare(`SELECT a.staff_id AS id, a.email, a.access_subject,
+      s.display_name, s.role, s.active, s.archived_at${registrationSelect}
+      FROM staff_identity_aliases a JOIN staff_accounts s ON s.id = a.staff_id
+      WHERE a.access_subject = ? AND a.revoked_at IS NULL LIMIT 1`)
+      .bind(values.accessSubject).first();
+    if (aliasSubject) return {...aliasSubject, conflict: 'archived_subject'};
+    return null;
   } catch {
     return null;
   }
+}
+
+async function nextAvailableRegistrationNumber(db, year) {
+  const sequence = await db.prepare('SELECT next_number FROM staff_registration_sequences WHERE year = ?').bind(year).first();
+  let candidate = Math.max(1, Number(sequence?.next_number || 1));
+  while (candidate <= 999) {
+    const registrationNumber = `WI/LA/${String(year).slice(-2)}/${String(candidate).padStart(3, '0')}`;
+    const occupied = await db.prepare('SELECT 1 AS occupied FROM staff_accounts WHERE registration_number = ? LIMIT 1')
+      .bind(registrationNumber).first();
+    if (!occupied) return {candidate, registrationNumber};
+    candidate += 1;
+  }
+  return null;
 }
 
 export async function listStaffAccounts(db, searchParams) {
@@ -186,53 +218,75 @@ export async function createStaffAccount(db, input, actor, options = {}) {
   }
   const duplicate = await findDuplicateIdentity(db, values);
   if (duplicate) {
-    throw new HttpError(409, `A staff identity already exists${duplicate.registration_number ? ` as ${duplicate.registration_number}` : ''}. Reactivate or correct that account instead of creating another.`);
+    const registration = duplicate.registration_number ? ` (${duplicate.registration_number})` : '';
+    const message = duplicate.conflict === 'email'
+      ? `This email is already assigned to a staff account${registration}. Edit or reactivate that account instead of creating another.`
+      : duplicate.conflict === 'access_subject'
+        ? `This Cloudflare Access identity is already assigned to a staff account${registration}. Use the verified identity's existing account.`
+        : `This email or Access identity belongs to an archived or corrected staff account${registration}. Restore or resolve that account instead of creating another.`;
+    throw new HttpError(409, message);
   }
   const id = crypto.randomUUID();
   const auditId = crypto.randomUUID();
   const now = new Date().toISOString();
   const registrationEnabled = await hasStaffRegistrationColumn(db);
-  try {
-    const statements = [];
-    if (registrationEnabled) {
-      const year = lagosYear();
-      statements.push(db.prepare(`INSERT OR IGNORE INTO staff_registration_sequences(year, next_number) VALUES (?, 1)`).bind(year));
-      statements.push(db.prepare(`INSERT INTO staff_accounts (
-        id, access_subject, email, display_name, role, active, version,
-        created_at, updated_at, created_by_subject, registration_number
-      ) SELECT ?, ?, ?, ?, ?, 1, 1, ?, ?, ?,
-        'WI/LA/' || substr(?, 3, 2) || '/' || printf('%03d', next_number)
-        FROM staff_registration_sequences WHERE year = ? AND next_number BETWEEN 1 AND 999`)
-        .bind(id, values.accessSubject, values.email, values.displayName, values.role,
-          now, now, identity.subject, String(year), year));
-      statements.push(db.prepare(`UPDATE staff_registration_sequences SET next_number = next_number + 1
-        WHERE year = ? AND next_number BETWEEN 1 AND 998`).bind(year));
-    } else {
-      statements.push(db.prepare(`INSERT INTO staff_accounts (
-        id, access_subject, email, display_name, role, active, version,
-        created_at, updated_at, created_by_subject
-      ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?)`)
-        .bind(id, values.accessSubject, values.email, values.displayName, values.role,
-          now, now, identity.subject));
+  const year = lagosYear();
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      const statements = [];
+      let registrationNumber = null;
+      let candidate = null;
+      if (registrationEnabled) {
+        statements.push(db.prepare('INSERT OR IGNORE INTO staff_registration_sequences(year, next_number) VALUES (?, 1)').bind(year));
+        const next = await nextAvailableRegistrationNumber(db, year);
+        if (!next) throw new HttpError(409, 'The annual staff registration sequence is full.');
+        candidate = next.candidate;
+        registrationNumber = next.registrationNumber;
+        statements.push(db.prepare(`INSERT INTO staff_accounts (
+          id, access_subject, email, display_name, role, active, version,
+          created_at, updated_at, created_by_subject, registration_number
+        ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`)
+          .bind(id, values.accessSubject, values.email, values.displayName, values.role,
+            now, now, identity.subject, registrationNumber));
+        statements.push(db.prepare(`UPDATE staff_registration_sequences SET next_number =
+          CASE WHEN next_number < ? THEN ? ELSE next_number END WHERE year = ?`)
+          .bind(candidate + 1, candidate + 1, year));
+      } else {
+        statements.push(db.prepare(`INSERT INTO staff_accounts (
+          id, access_subject, email, display_name, role, active, version,
+          created_at, updated_at, created_by_subject
+        ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?)`)
+          .bind(id, values.accessSubject, values.email, values.displayName, values.role,
+            now, now, identity.subject));
+      }
+      const auditDetails = registrationEnabled
+        ? `json_object('role', ?, 'active', 1, 'registrationNumber', registration_number)`
+        : `json_object('role', ?, 'active', 1)`;
+      statements.push(db.prepare(`INSERT INTO administrative_audit_records (
+          id, actor_subject, actor_email, actor_staff_id, actor_role, action,
+          resource_type, resource_id, request_id, details_json, created_at
+        ) SELECT ?, ?, ?, ?, ?, 'staff.created', 'staff', ?, ?, ${auditDetails}, ?
+          FROM staff_accounts WHERE id = ?`)
+        .bind(auditId, identity.subject, identity.email, identity.id, identity.role, id,
+          options.requestId || null, values.role, now, id));
+      await db.batch(statements);
+      return await getStaffAccount(db, id);
+    } catch (caught) {
+      const errorText = String(caught?.message || '');
+      if (/registration_number|idx_staff_accounts_registration_number/i.test(errorText) && attempt < 3) continue;
+      if (/email|idx_staff_accounts_email/i.test(errorText)) {
+        throw new HttpError(409, 'This email is already assigned to a staff account.');
+      }
+      if (/access_subject|idx_staff_accounts_access_subject/i.test(errorText)) {
+        throw new HttpError(409, 'This Cloudflare Access identity is already assigned to a staff account.');
+      }
+      if (/unique/i.test(errorText)) {
+        throw new HttpError(409, 'The staff account conflicts with an existing identity or issued registration number. Refresh and retry.');
+      }
+      throw caught;
     }
-    const auditDetails = registrationEnabled
-      ? `json_object('role', ?, 'active', 1, 'registrationNumber', registration_number)`
-      : `json_object('role', ?, 'active', 1)`;
-    statements.push(db.prepare(`INSERT INTO administrative_audit_records (
-        id, actor_subject, actor_email, actor_staff_id, actor_role, action,
-        resource_type, resource_id, request_id, details_json, created_at
-      ) SELECT ?, ?, ?, ?, ?, 'staff.created', 'staff', ?, ?, ${auditDetails}, ?
-        FROM staff_accounts WHERE id = ?`)
-      .bind(auditId, identity.subject, identity.email, identity.id, identity.role, id,
-        options.requestId || null, values.role, now, id));
-    await db.batch(statements);
-  } catch (caught) {
-    if (/unique/i.test(String(caught?.message))) {
-      throw new HttpError(409, 'A staff account already uses this Access identity or email.');
-    }
-    throw caught;
   }
-  return await getStaffAccount(db, id);
+  throw new HttpError(409, 'A concurrent staff registration used the next available number. Refresh and retry.');
 }
 
 export async function updateStaffAccount(db, staffId, input, actor, options = {}) {

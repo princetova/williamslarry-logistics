@@ -61,3 +61,36 @@ test('duplicate staff submissions fail before consuming a registration number', 
   const after = db.rows('SELECT next_number FROM staff_registration_sequences WHERE year=2026')[0]?.next_number;
   assert.equal(after, before);
 });
+
+test('new staff skips permanently issued archived registration numbers', async t => {
+  const db = new LocalD1(migrations); t.after(() => db.close());
+  const owner = seed(db, 'owner', 'owner-subject', 'owner@example.test', 'Owner', 'Owner', true, null);
+  seed(db, 'archived', 'archived-subject', 'archived@example.test', 'Archived Worker', 'Field Staff', false, 'WI/LA/26/005');
+  db.database.prepare(`UPDATE staff_accounts SET archived_at=?, archived_original_email=? WHERE id=?`)
+    .run(now, 'archived@example.test', 'archived');
+  db.database.prepare('INSERT OR REPLACE INTO staff_registration_sequences(year,next_number) VALUES(2026,5)').run();
+  const created = await createStaffAccount(db, {
+    accessSubject: 'new-worker-subject', email: 'new-worker@example.test',
+    displayName: 'New Worker', role: 'Field Staff',
+  }, owner);
+  assert.equal(created.registrationNumber, 'WI/LA/26/006');
+  assert.equal(db.rows('SELECT next_number FROM staff_registration_sequences WHERE year=2026')[0].next_number, 7);
+});
+
+test('staff conflicts identify email, Access identity and archived identity separately', async t => {
+  const db = new LocalD1(migrations); t.after(() => db.close());
+  const owner = seed(db, 'owner', 'owner-subject', 'owner@example.test', 'Owner', 'Owner', true, null);
+  seed(db, 'existing', 'existing-subject', 'existing@example.test', 'Existing', 'Field Staff', true, 'WI/LA/26/004');
+  await assert.rejects(() => createStaffAccount(db, {
+    accessSubject: 'new-subject', email: 'existing@example.test', displayName: 'New', role: 'Field Staff',
+  }, owner), caught => caught.status === 409 && /email is already assigned/i.test(caught.message));
+  await assert.rejects(() => createStaffAccount(db, {
+    accessSubject: 'existing-subject', email: 'new@example.test', displayName: 'New', role: 'Field Staff',
+  }, owner), caught => caught.status === 409 && /Access identity is already assigned/i.test(caught.message));
+  seed(db, 'archived-identity', 'archived-identity-subject', 'archived-identity@example.test', 'Archived', 'Field Staff', false, 'WI/LA/26/005');
+  db.database.prepare(`UPDATE staff_accounts SET archived_at=?, archived_original_email=? WHERE id=?`)
+    .run(now, 'old-archived@example.test', 'archived-identity');
+  await assert.rejects(() => createStaffAccount(db, {
+    accessSubject: 'new-archived-subject', email: 'old-archived@example.test', displayName: 'New', role: 'Field Staff',
+  }, owner), caught => caught.status === 409 && /archived or corrected/i.test(caught.message));
+});
