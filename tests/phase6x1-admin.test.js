@@ -75,6 +75,7 @@ test('Admin Portal exposes Admin registration while keeping Owner bootstrap-only
   assert.ok((html.match(/<option value="Admin">Admin<\/option>/g) || []).length >= 2);
   assert.match(html, /data-staff-management/);
   assert.match(script, /ownerOrAdmin/);
+  assert.match(script, /async function loadStaff\(run\)\{if\(!ownerOrAdmin\(\)\)return;/);
   assert.match(script, /option\.hidden=!owner\(\)&&option\.value!==['"]Field Staff['"]/);
   assert.match(script, /\['Owner','CEO'\]\.includes\(st\.user\?\.role\)/);
   assert.match(script, /\['Owner','Admin','Receptionist','CEO'\]\.includes\(data\.staff\?\.role\)/);
