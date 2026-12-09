@@ -9,48 +9,49 @@
   <link rel="stylesheet" href="/ceo/ceo.css">
   <link rel="stylesheet" href="/styles/engagement-refinement.css">
   <link rel="stylesheet" href="/styles/phase7-enterprise.css?v=phase7">
+  <link rel="stylesheet" href="/styles/phase7-brand.css?v=phase7">
   <script src="/scripts/notification-refinement.js?v=phase7" defer></script>
   <script src="/scripts/profile-picture.js?v=phase7" defer></script>
+  <script src="/scripts/theme-toggle.js?v=phase7c" defer></script>
 </head>
-<body>
-  <main class="ceo-shell">
+<body class="ceo-page">
+  <div class="ceo-shell">
     <header class="ceo-top">
-      <a class="brand" href="/"><img src="/assets/logo-mark.png" alt=""><span><strong>WILLIAMSLARRY LOGISTICS</strong><small>C.E.O. COMMAND CENTRE</small></span></a>
-      <div class="ceo-account"><div class="executive-profile"><span class="profile-avatar" data-initials="WO" aria-hidden="true">WO</span><span><strong>Executive workspace</strong><small>Server-confirmed authority</small></span></div><div class="account-actions" aria-label="Account actions">
-        <a class="button" href="/admin/">Operations centre ↗</a>
-        <a class="button secondary" href="/cdn-cgi/access/logout?returnTo=/">Sign out</a>
-      </div></div>
-    </header>
-    <nav class="ceo-nav" aria-label="Executive sections">
-      <button data-view="overview" aria-selected="true">Overview</button>
-      <button data-view="operations" aria-selected="false">Live operations</button>
-      <button data-view="activity" aria-selected="false">Audit activity</button>
-      <a class="nav-link" href="/admin/">Staff and vendor management ↗</a>
-    </nav>
-    <div class="ceo-toolbar"><div><span class="toolbar-label">CURRENT WORKSPACE</span><strong>Executive overview</strong></div><label class="range-control">Date range<select id="date-range" aria-label="Choose analytics date range"><option value="today">Today</option><option value="7d" selected>Last 7 days</option><option value="30d">Last 30 days</option><option value="month">This month</option><option value="year">This year</option></select></label></div>
-    <div id="notice" class="muted" role="status" aria-live="polite">Loading executive data…</div>
-    <div id="session-actions" class="session-actions" hidden>
-      <a class="button primary" href="/cdn-cgi/access/logout?returnTo=/">Sign in again</a>
-      <a class="button secondary" href="/">Return home</a>
-    </div>
-    <section id="overview" class="view">
-      <div id="stats" class="grid kpi-grid"></div>
-      <div class="analytics-grid"><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">SHIPMENT VOLUME</span><h2>Operating cadence</h2></div><span class="panel-meta">REAL COUNTS</span></div><div id="volume-chart" class="chart" role="img" aria-label="Shipment volume by selected period"></div><div id="volume-table" class="chart-table"></div></section><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">DELIVERY PERFORMANCE</span><h2>Outcome mix</h2></div><span class="panel-meta">SUCCESS RATE</span></div><div id="delivery-chart" class="chart" role="img" aria-label="Delivery performance distribution"></div><div id="delivery-table" class="chart-table"></div></section></div>
-      <div class="layout">
-        <section class="panel"><h2>Operational alerts</h2><div id="alerts" class="list"></div></section>
-        <section class="panel"><h2>Financial readiness</h2><p id="financials" class="muted">Checking ledger availability…</p></section>
+      <div class="ceo-top-left">
+        <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-controls="ceo-sidebar" aria-expanded="false" aria-label="Open executive navigation"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <a class="brand" href="/"><img src="/assets/logo-mark.png" alt=""><span><strong>WILLIAMSLARRY LOGISTICS</strong><small>C.E.O. COMMAND CENTRE</small></span></a>
       </div>
-      <div class="analytics-grid"><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">FIELD TEAM</span><h2>Workload distribution</h2></div><a class="text-link" href="/admin/">Manage ↗</a></div><div id="staff-chart" class="chart" role="img" aria-label="Field staff workload distribution"></div><div id="staff-table" class="chart-table"></div></section><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">VENDOR NETWORK</span><h2>Partner pulse</h2></div><a class="text-link" href="/admin/">View vendors ↗</a></div><div id="vendor-chart" class="chart" role="img" aria-label="Vendor network summary"></div><div id="vendor-table" class="chart-table"></div></section></div>
-      <section class="panel section-gap timeline-panel"><div class="panel-head"><div><span class="eyebrow">ACCOUNTABILITY</span><h2>Recent administrative activity</h2></div><button class="text-link" type="button" data-view="activity">View full audit ↗</button></div><div id="recent-activity" class="list timeline-list"></div></section>
-    </section>
-    <section id="operations" class="view" hidden>
-      <div class="layout"><section class="panel"><h2>Shipments</h2><div id="shipments" class="list"></div></section><section class="panel"><h2>Rider workload</h2><div id="riders" class="list"></div><h2>Vendor orders</h2><div id="vendor-orders" class="list"></div></section></div>
-      <section class="panel section-gap"><h2>Incoming requests</h2><div id="requests" class="list"></div></section>
-    </section>
-    <section id="activity" class="view" hidden>
-      <section class="panel"><h2>Administrative activity</h2><form id="activity-filter"><label>Action <input name="action" maxlength="100"></label><label>Actor staff ID <input name="actorStaffId" maxlength="100"></label><label>Resource ID <input name="resourceId" maxlength="100"></label><button class="button primary" type="submit">Filter</button></form><div id="audit" class="list section-gap"></div></section>
-    </section>
-  </main>
+      <div class="ceo-account"><div class="executive-profile"><span class="profile-avatar" data-initials="WO" aria-hidden="true">WO</span><span><strong>Executive workspace</strong><small>Server-confirmed authority</small></span></div><div class="account-actions" aria-label="Account actions"><a class="button" href="/admin/">Operations centre <span aria-hidden="true">↗</span></a><a class="button secondary" href="/cdn-cgi/access/logout?returnTo=/">Sign out</a></div></div>
+    </header>
+    <div class="ceo-workspace">
+      <aside id="ceo-sidebar" class="ceo-sidebar" aria-label="Executive navigation">
+        <div class="sidebar-kicker">EXECUTIVE CONTROL</div>
+        <nav class="ceo-nav" aria-label="Executive sections">
+          <button data-view="overview" aria-selected="true"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span><span>Overview</span></button>
+          <button data-view="operations" aria-selected="false"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 17V7m0 10 4-4 4 2 4-6 4 2M4 20h16"/></svg></span><span>Live operations</span></button>
+          <button data-view="activity" aria-selected="false"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg></span><span>Audit activity</span></button>
+          <a class="nav-link" href="/admin/"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 20v-9M12 20V4M19 20v-6M3 20h18"/></svg></span><span>Staff &amp; vendors</span><span class="nav-external" aria-hidden="true">↗</span></a>
+        </nav>
+        <div class="sidebar-note"><span class="status-dot" aria-hidden="true"></span><span><strong>Live authority</strong><small>Protected executive data.</small></span></div>
+      </aside>
+      <button id="sidebar-scrim" class="sidebar-scrim" type="button" aria-label="Close executive navigation" hidden></button>
+      <main class="ceo-content">
+        <div class="ceo-toolbar"><div><span class="toolbar-label">CURRENT WORKSPACE</span><strong>Executive overview</strong></div><label class="range-control">Date range<select id="date-range" aria-label="Choose analytics date range"><option value="today">Today</option><option value="7d" selected>Last 7 days</option><option value="30d">Last 30 days</option><option value="month">This month</option><option value="year">This year</option></select></label></div>
+        <div id="notice" class="ceo-notice muted" role="status" aria-live="polite">Loading executive data…</div>
+        <div id="session-actions" class="session-actions" hidden><a class="button primary" href="/cdn-cgi/access/logout?returnTo=/">Sign in again</a><a class="button secondary" href="/">Return home</a></div>
+        <section id="overview" class="view">
+          <div class="executive-hero"><div><span class="eyebrow">CONTROL TOWER</span><h1>See the network. <em>Move it forward.</em></h1><p>One clear view of shipments, field teams, partner activity and the decisions that keep delivery moving.</p></div><div class="hero-signal"><span class="status-dot" aria-hidden="true"></span><strong>LIVE AUTHORITY</strong><small>Protected executive data</small></div></div>
+          <div id="stats" class="grid kpi-grid"></div>
+          <div class="analytics-grid"><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">SHIPMENT VOLUME</span><h2>Operating cadence</h2></div><span class="panel-meta">SERVER DATA</span></div><div id="volume-chart" class="chart" role="img" aria-label="Interactive shipment volume line chart"></div><div id="volume-table" class="chart-table"></div></section><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">DELIVERY PERFORMANCE</span><h2>Outcome mix</h2></div><span class="panel-meta">SUCCESS RATE</span></div><div id="delivery-chart" class="chart" role="img" aria-label="Interactive delivery outcome doughnut chart"></div><div id="delivery-table" class="chart-table"></div></section></div>
+          <div class="layout"><section class="panel"><div class="panel-head"><div><span class="eyebrow">ATTENTION QUEUE</span><h2>Operational alerts</h2></div></div><div id="alerts" class="list"></div></section><section class="panel"><div class="panel-head"><div><span class="eyebrow">FINANCE CONTROL</span><h2>Financial readiness</h2></div></div><div id="financials" class="list muted">Checking ledger availability…</div></section></div>
+          <div class="analytics-grid"><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">FIELD TEAM</span><h2>Workload distribution</h2></div><a class="text-link" href="/admin/">Manage <span aria-hidden="true">↗</span></a></div><div id="staff-chart" class="chart" role="img" aria-label="Interactive field staff workload bar chart"></div><div id="staff-table" class="chart-table"></div></section><section class="panel chart-panel"><div class="panel-head"><div><span class="eyebrow">VENDOR NETWORK</span><h2>Partner pulse</h2></div><a class="text-link" href="/admin/">View vendors <span aria-hidden="true">↗</span></a></div><div id="vendor-chart" class="chart" role="img" aria-label="Interactive vendor network bar chart"></div><div id="vendor-table" class="chart-table"></div></section></div>
+          <section class="panel section-gap timeline-panel"><div class="panel-head"><div><span class="eyebrow">ACCOUNTABILITY</span><h2>Recent administrative activity</h2></div><button class="text-link" type="button" data-view="activity">View full audit <span aria-hidden="true">↗</span></button></div><div id="recent-activity" class="list timeline-list"></div></section>
+        </section>
+        <section id="operations" class="view" hidden><div class="view-head"><div><span class="eyebrow">CONTROL ROOM</span><h1>Live operations</h1><p>Monitor shipments, field workload and incoming requests.</p></div></div><div class="layout"><section class="panel"><div class="panel-head"><div><span class="eyebrow">SHIPMENTS</span><h2>Active network</h2></div></div><div id="shipments" class="list"></div></section><section class="panel"><div class="panel-head"><div><span class="eyebrow">FIELD TEAM</span><h2>Rider workload</h2></div></div><div id="riders" class="list"></div><div class="panel-head vendor-head"><div><span class="eyebrow">PARTNERS</span><h2>Vendor orders</h2></div></div><div id="vendor-orders" class="list"></div></section></div><section class="panel section-gap"><div class="panel-head"><div><span class="eyebrow">INBOX</span><h2>Incoming requests</h2></div></div><div id="requests" class="list"></div></section></section>
+        <section id="activity" class="view" hidden><div class="view-head"><div><span class="eyebrow">CONTROL LOG</span><h1>Audit activity</h1><p>Review operational decisions with privacy-limited detail.</p></div></div><section class="panel"><form id="activity-filter"><label>Action <input name="action" maxlength="100"></label><label>Actor staff ID <input name="actorStaffId" maxlength="100"></label><label>Resource ID <input name="resourceId" maxlength="100"></label><button class="button primary" type="submit">Filter activity</button></form><div id="audit" class="list section-gap"></div></section></section>
+      </main>
+    </div>
+  </div>
   <script src="/ceo/ceo.js" defer></script>
 </body>
 </html>
