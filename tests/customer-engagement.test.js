@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {onRequestGet as googleReviews} from '../functions/api/public/google-reviews.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -12,7 +13,29 @@ test('homepage uses a verified-profile review carousel with a safe pending-data 
   assert.match(html, /id="google-reviews"/);
   assert.match(html, /maps\.app\.goo\.gl\/LWrSa688Eubwz62A6/);
   assert.match(html, /scripts\/google-reviews\.js/);
-  assert.match(read('public/scripts/google-reviews.js'), /genuine customer reviews will appear here/i);
+  assert.match(read('public/scripts/google-reviews.js'), /permission to republish/i);
+  assert.match(read('public/scripts/google-review-testimonials.js'), /snapshotDate/);
+  assert.match(html, /data-reviews-toggle/);
+  assert.doesNotMatch(html, /data-review-(?:prev|next)/);
+  assert.match(read('public/styles/engagement-refinement.css'), /review-slide--outgoing/);
+  assert.match(read('public/scripts/google-reviews.js'), /synthetic-local-preview/);
+});
+
+test('public review feed stays truthful until an authorized server feed is configured', async () => {
+  const pending = await googleReviews({env:{}});
+  assert.equal(pending.status, 200);
+  const pendingPayload = await pending.json();
+  assert.equal(pendingPayload.available, false);
+  assert.equal(pendingPayload.reviews.length, 0);
+  assert.equal(pendingPayload.rating, 4.9);
+  assert.equal(pendingPayload.reviewCount, 36);
+  assert.equal(pendingPayload.snapshotDate, '2026-12-09');
+  const configured = await googleReviews({env:{GOOGLE_REVIEWS_JSON: JSON.stringify({rating:4.9,reviewCount:36,reviews:[{reviewerName:'Synthetic reviewer',rating:5,text:'Synthetic test review',date:'2026-12-09'}]}),GOOGLE_REVIEW_URL:'https://www.google.com/maps'}});
+  const configuredPayload = await configured.json();
+  assert.equal(configuredPayload.available, true);
+  assert.equal(configuredPayload.rating, 4.9);
+  assert.equal(configuredPayload.reviewCount, 36);
+  assert.equal(configuredPayload.reviews.length, 1);
 });
 
 test('tracking refreshes safely and invites delivered customers to review', () => {
