@@ -75,7 +75,15 @@
         const previous=st.view;
         if(previous==='detail')await loadDetail(++st.run);
         else if(previous==='issue-detail')await loadIssueDetail(++st.run);
-        else if(previous==='staff'){resetStaff();await loadStaff(++st.run);}
+        else if(previous==='staff'){
+          const updating=Boolean(st.selectedStaff);
+          if(updating)resetStaff();
+          await loadStaff(++st.run);
+          message(updating
+            ? 'This record changed in another session. Latest details were reloaded; review before retrying.'
+            : (e.message||'The staff account could not be created. Review the details and try again.'),true);
+          return;
+        }
         message('This record changed in another session. Latest details were reloaded; review before retrying.',true);
       }else fail(e);
     }finally{st.mutating=false;if(button)button.disabled=false;}

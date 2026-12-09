@@ -99,3 +99,9 @@ test('staff management exposes audited archive, restore and duplicate-correction
   assert.match(script, /canonicalEmail:duplicate\.email/);
   assert.match(script, /confirmAction\(/);
 });
+
+test('staff creation preserves actionable duplicate and validation conflicts', async () => {
+  const script = await read('public/admin/admin.js');
+  assert.match(script, /const updating=Boolean\(st\.selectedStaff\)/);
+  assert.match(script, /e\.message\|\|'The staff account could not be created/);
+});
