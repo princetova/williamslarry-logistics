@@ -17,7 +17,9 @@ test('homepage uses a verified-profile review carousel with a safe pending-data 
   assert.match(read('public/scripts/google-review-testimonials.js'), /snapshotDate/);
   assert.match(read('public/scripts/google-reviews.js'), /permissionConfirmed !== true/);
   assert.match(read('public/scripts/google-reviews.js'), /setInterval\(\(\) => transitionTo\(\(currentIndex \+ 1\) % reviews\.length\), 5000\)/);
-  assert.match(html, /data-reviews-toggle/);
+  assert.doesNotMatch(html, /data-reviews-toggle|reviews-pause|Manual snapshot/i);
+  assert.doesNotMatch(read('public/scripts/google-reviews.js'), /data-reviews-toggle|reviews-pause|Manual snapshot/i);
+  assert.doesNotMatch(read('public/scripts/google-reviews.js'), /addEventListener\(['"](?:mouseenter|focusin)/);
   assert.doesNotMatch(html, /data-review-(?:prev|next)/);
   assert.match(read('public/styles/engagement-refinement.css'), /review-slide--outgoing/);
   assert.match(read('public/scripts/google-reviews.js'), /synthetic-local-preview/);

@@ -13,8 +13,6 @@
   const countNode = root.querySelector('[data-reviews-count]');
   const summaryStars = root.querySelector('[data-reviews-summary-stars]');
   const note = root.querySelector('[data-reviews-note]');
-  const verified = root.querySelector('[data-reviews-verified]');
-  const toggle = root.querySelector('[data-reviews-toggle]');
   if (!stage) return;
 
   const previewMotion = window.location.hostname === '127.0.0.1' && new URLSearchParams(window.location.search).get('motion') === 'on';
@@ -24,7 +22,6 @@
   let currentIndex = 0;
   let currentSlide = null;
   let timer = 0;
-  let paused = reduced;
   let reviews = [];
   let reviewUrl = '';
 
@@ -64,7 +61,7 @@
   const stop = () => { if (timer) window.clearInterval(timer); timer = 0; };
   const start = () => {
     stop();
-    if (!paused && !reduced && reviews.length > 1) {
+    if (!reduced && reviews.length > 1) {
       timer = window.setInterval(() => transitionTo((currentIndex + 1) % reviews.length), 5000);
     }
   };
@@ -143,7 +140,7 @@
     fallback.className = 'review-slide review-slide-fallback review-slide--active';
     const starsNode = document.createElement('span'); starsNode.className = 'reviews-stars'; starsNode.textContent = '★★★★★';
     const message = document.createElement('p'); message.textContent = 'Testimonials are added here only with permission to republish.';
-    const detail = document.createElement('small'); detail.textContent = 'Manually verified Google snapshot · 09 Dec 2026.';
+    const detail = document.createElement('small'); detail.textContent = 'Google rating snapshot · 09 Dec 2026.';
     fallback.append(starsNode, message, detail); stage.replaceChildren(fallback); currentSlide = fallback;
   };
 
@@ -173,7 +170,6 @@
     if (Number.isInteger(Number(config.reviewCount))) {
       if (countNode) countNode.textContent = `${Number(config.reviewCount)} Google reviews · snapshot ${snapshotDate}`;
     } else if (countNode) countNode.textContent = reviews.length ? `${reviews.length} permissioned testimonials` : `Google snapshot · ${snapshotDate}`;
-    if (verified) verified.textContent = syntheticPreview ? 'Synthetic preview' : (draftPreview ? 'Draft internal preview' : (reviews.length ? 'Permissioned testimonials' : 'Manual snapshot'));
     if (reviews.length) {
       if (note) {
         note.hidden = !syntheticPreview && !draftPreview;
@@ -212,16 +208,5 @@
     applyPayload(payload);
   };
 
-  toggle?.addEventListener('click', () => {
-    paused = !paused;
-    toggle.setAttribute('aria-pressed', String(paused));
-    toggle.setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} review rotation`);
-    const label = toggle.querySelector('span'); if (label) label.textContent = paused ? 'Resume' : 'Pause';
-    paused ? stop() : start();
-  });
-  root.addEventListener('mouseenter', stop);
-  root.addEventListener('mouseleave', start);
-  root.addEventListener('focusin', stop);
-  root.addEventListener('focusout', event => { if (!root.contains(event.relatedTarget)) start(); });
   load();
 })();
